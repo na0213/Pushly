@@ -2,13 +2,16 @@ import SwiftUI
 import SwiftData
 
 struct EventDetailView: View {
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Bindable var event: Event
 
     @State private var showCompletionSheet = false
     @State private var showNextEventEditor = false
+    @State private var showEditEditor = false
     @State private var suggestedNextDate: Date?
     @State private var shouldDismissAfterSheet = false
+    @State private var showDeleteAlert = false
 
     private var daysLeft: Int { event.scheduledDate.daysFromNow }
 
@@ -36,6 +39,36 @@ struct EventDetailView: View {
         }
         .navigationTitle("予定の詳細")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        showEditEditor = true
+                    } label: {
+                        Label("編集", systemImage: "pencil")
+                    }
+
+                    Button(role: .destructive) {
+                        showDeleteAlert = true
+                    } label: {
+                        Label("削除", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Palette.ink)
+                }
+            }
+        }
+        .navigationDestination(isPresented: $showEditEditor) {
+            EventEditorView(event: event)
+        }
+        .alert("この予定を削除しますか？", isPresented: $showDeleteAlert) {
+            Button("削除", role: .destructive) { deleteEvent() }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("通知も取り消されます。")
+        }
         .sheet(isPresented: $showCompletionSheet, onDismiss: {
             if shouldDismissAfterSheet {
                 shouldDismissAfterSheet = false
@@ -226,6 +259,26 @@ struct EventDetailView: View {
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Delete
+
+    private func deleteEvent() {
+        let isOneShot = event.template?.isOneShot ?? false
+        let templateRef = event.template
+
+        NotificationScheduler.shared.cancelNotifications(for: event)
+        modelContext.delete(event)
+
+        if isOneShot, let t = templateRef {
+            let remaining = (t.events ?? []).filter { $0.id != event.id }
+            if remaining.isEmpty {
+                modelContext.delete(t)
+            }
+        }
+
+        try? modelContext.save()
+        dismiss()
     }
 
     // MARK: - Complete Button

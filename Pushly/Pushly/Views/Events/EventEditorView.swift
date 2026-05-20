@@ -8,15 +8,39 @@ struct EventEditorView: View {
     let template: Template
     var onSaved: (() -> Void)?
 
+    private let editingEvent: Event?
+
     @State private var scheduledDate: Date
-    @State private var memo: String = ""
-    @State private var urlString: String = ""
-    @State private var amountText: String = ""
+    @State private var memo: String
+    @State private var urlString: String
+    @State private var amountText: String
+
+    private var isEditing: Bool { editingEvent != nil }
 
     init(template: Template, suggestedDate: Date? = nil, onSaved: (() -> Void)? = nil) {
         self.template = template
+        self.editingEvent = nil
         self.onSaved = onSaved
         _scheduledDate = State(initialValue: suggestedDate ?? Calendar.current.date(byAdding: .day, value: 30, to: .now)!)
+        _memo = State(initialValue: "")
+        _urlString = State(initialValue: "")
+        _amountText = State(initialValue: "")
+    }
+
+    init(event: Event, onSaved: (() -> Void)? = nil) {
+        self.template = event.template!
+        self.editingEvent = event
+        self.onSaved = onSaved
+        _scheduledDate = State(initialValue: event.scheduledDate)
+        _memo = State(initialValue: event.memo)
+        _urlString = State(initialValue: event.urlString)
+        let amtStr: String
+        if let amount = event.amount, amount > 0 {
+            amtStr = "\(amount as NSDecimalNumber)"
+        } else {
+            amtStr = ""
+        }
+        _amountText = State(initialValue: amtStr)
     }
 
     var body: some View {
@@ -55,7 +79,7 @@ struct EventEditorView: View {
                 Button {
                     Task { await save() }
                 } label: {
-                    Text("予定を作成")
+                    Text(isEditing ? "変更を保存" : "予定を作成")
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
                 }
@@ -65,7 +89,7 @@ struct EventEditorView: View {
                 .listRowBackground(Color.clear)
             }
         }
-        .navigationTitle("予定の作成")
+        .navigationTitle(isEditing ? "予定の編集" : "予定の作成")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -127,20 +151,30 @@ struct EventEditorView: View {
             nil
         }
 
-        let event = Event(
-            name: template.name,
-            category: template.category,
-            scheduledDate: scheduledDate,
-            template: template
-        )
-        event.memo = memo
-        event.urlString = urlString
-        event.amount = amount
+        if let event = editingEvent {
+            event.scheduledDate = scheduledDate
+            event.memo = memo
+            event.urlString = urlString
+            event.amount = amount
+            try? modelContext.save()
 
-        modelContext.insert(event)
-        try? modelContext.save()
+            await NotificationScheduler.shared.scheduleNotifications(for: event, context: modelContext)
+        } else {
+            let event = Event(
+                name: template.name,
+                category: template.category,
+                scheduledDate: scheduledDate,
+                template: template
+            )
+            event.memo = memo
+            event.urlString = urlString
+            event.amount = amount
 
-        await NotificationScheduler.shared.scheduleNotifications(for: event, context: modelContext)
+            modelContext.insert(event)
+            try? modelContext.save()
+
+            await NotificationScheduler.shared.scheduleNotifications(for: event, context: modelContext)
+        }
 
         onSaved?()
         dismiss()
