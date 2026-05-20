@@ -207,7 +207,7 @@ struct EventCardView: View {
         HStack(alignment: .center) {
             HStack(spacing: 12) {
                 RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(accentColor)
+                    .fill(isToday ? .white.opacity(0.4) : accentColor)
                     .frame(width: 3, height: 36)
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -216,25 +216,43 @@ struct EventCardView: View {
                         .foregroundStyle(isToday ? .white : Palette.ink)
                     Text(event.scheduledDate.formattedYMD())
                         .font(.system(size: 12))
-                        .foregroundStyle(isToday ? .white.opacity(0.7) : Palette.inkSoft)
+                        .foregroundStyle(isToday ? .white.opacity(0.5) : Palette.inkSoft)
                 }
             }
 
             Spacer()
 
             VStack(alignment: .trailing, spacing: 0) {
+                Text("TODAY")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.4))
+                    .opacity(isToday ? 1 : 0)
                 Text("\(abs(daysLeft))")
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundStyle(isToday ? .white : Palette.ink)
-                Text(isToday ? "today" : "days")
+                Text(isToday ? "" : "days")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(isToday ? .white.opacity(0.6) : Palette.inkFaint)
+                    .foregroundStyle(Palette.inkFaint)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .background(isToday ? accentColor : Palette.surface)
+        .background {
+            if isToday {
+                ZStack {
+                    Color(red: 0.078, green: 0.078, blue: 0.102)
+                    Circle()
+                        .fill(accentColor)
+                        .frame(width: 140, height: 140)
+                        .blur(radius: 50)
+                        .opacity(0.4)
+                        .offset(x: 60, y: -20)
+                }
+            } else {
+                Palette.surface
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: Palette.ink.opacity(isToday ? 0.12 : 0.06), radius: 12, x: 0, y: 4)
+        .shadow(color: Palette.ink.opacity(isToday ? 0.15 : 0.06), radius: 12, x: 0, y: 4)
     }
 }
