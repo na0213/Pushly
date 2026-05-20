@@ -28,6 +28,12 @@ struct HomeView: View {
                 VStack(spacing: 0) {
                     header
 
+                    if !events.isEmpty {
+                        categoryFilter
+                            .padding(.top, 12)
+                            .padding(.bottom, 16)
+                    }
+
                     if filteredEvents.isEmpty {
                         emptyState
                     } else {
@@ -120,31 +126,25 @@ struct HomeView: View {
 
     private var eventList: some View {
         ScrollView {
-            VStack(spacing: 0) {
-                categoryFilter
-                    .padding(.top, 12)
-                    .padding(.bottom, 16)
-
-                LazyVStack(spacing: 12) {
-                    ForEach(filteredEvents) { event in
-                        NavigationLink {
-                            EventDetailView(event: event)
+            LazyVStack(spacing: 12) {
+                ForEach(filteredEvents) { event in
+                    NavigationLink {
+                        EventDetailView(event: event)
+                    } label: {
+                        EventCardView(event: event)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            eventToDelete = event
                         } label: {
-                            EventCardView(event: event)
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button(role: .destructive) {
-                                eventToDelete = event
-                            } label: {
-                                Label("削除", systemImage: "trash")
-                            }
+                            Label("削除", systemImage: "trash")
                         }
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 32)
             }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 32)
         }
     }
 
