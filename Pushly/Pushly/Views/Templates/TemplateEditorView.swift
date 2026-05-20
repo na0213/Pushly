@@ -11,20 +11,25 @@ struct TemplateEditorView: View {
     )
     private var allTemplates: [Template]
 
-    let template: Template?
+    private let templateID: UUID?
 
     @State private var name: String
-    @State private var selectedCategory: Category?
+    @State private var selectedCategoryID: UUID?
     @State private var ruleStates: [NotificationTiming: RuleState]
     @State private var notifyTime: Date
     @State private var showCategoryManager = false
 
-    private var isNew: Bool { template == nil }
+    private var isNew: Bool { templateID == nil }
+
+    private var selectedCategory: Category? {
+        guard let id = selectedCategoryID else { return nil }
+        return categories.first { $0.id == id }
+    }
 
     init(template: Template? = nil) {
-        self.template = template
+        self.templateID = template?.id
         _name = State(initialValue: template?.name ?? "")
-        _selectedCategory = State(initialValue: template?.category)
+        _selectedCategoryID = State(initialValue: template?.category?.id)
 
         let h = template?.notifyHour ?? 9
         let m = template?.notifyMinute ?? 0
@@ -50,7 +55,7 @@ struct TemplateEditorView: View {
     }
 
     private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty && selectedCategory != nil
+        !name.trimmingCharacters(in: .whitespaces).isEmpty && selectedCategoryID != nil
     }
 
     var body: some View {
@@ -124,7 +129,8 @@ struct TemplateEditorView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(isNew ? .hidden : .automatic, for: .navigationBar)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showCategoryManager) {
             CategoryManagerView()
         }
@@ -140,9 +146,9 @@ struct TemplateEditorView: View {
                     chipButton(
                         label: category.name,
                         color: categoryColor(from: category.hexColor),
-                        isSelected: selectedCategory?.id == category.id
+                        isSelected: selectedCategoryID == category.id
                     ) {
-                        selectedCategory = category
+                        selectedCategoryID = category.id
                     }
                 }
 
@@ -210,7 +216,7 @@ struct TemplateEditorView: View {
         let h = comps.hour ?? 9
         let m = comps.minute ?? 0
 
-        if let template {
+        if let templateID, let template = allTemplates.first(where: { $0.id == templateID }) {
             template.name = trimmed
             template.category = category
             template.notifyHour = h
