@@ -10,8 +10,10 @@ struct EventDetailView: View {
     @State private var showNextEventEditor = false
     @State private var showEditEditor = false
     @State private var suggestedNextDate: Date?
-    @State private var shouldDismissAfterSheet = false
     @State private var showDeleteAlert = false
+    @State private var showAmountEditor = false
+    @State private var amountText = ""
+    @State private var pendingFollowUpMonths: Int?
 
     private var daysLeft: Int { event.scheduledDate.daysFromNow }
 
@@ -69,12 +71,7 @@ struct EventDetailView: View {
         } message: {
             Text("通知も取り消されます。")
         }
-        .sheet(isPresented: $showCompletionSheet, onDismiss: {
-            if shouldDismissAfterSheet {
-                shouldDismissAfterSheet = false
-                dismiss()
-            }
-        }) {
+        .sheet(isPresented: $showCompletionSheet) {
             CompletionSheet(event: event) { choice in
                 showCompletionSheet = false
                 switch choice {
@@ -83,14 +80,23 @@ struct EventDetailView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                         showNextEventEditor = true
                     }
-                case .followUp, .justFinish:
-                    shouldDismissAfterSheet = true
+                case .followUp(let months):
+                    pendingFollowUpMonths = months
+                    completeAndDismiss {
+                        event.followUpMonths = months
+                        Task {
+                            await NotificationScheduler.shared.scheduleFollowUp(for: event, months: months)
+                        }
+                    }
+                case .justFinish:
+                    completeAndDismiss()
                 }
             }
         }
         .navigationDestination(isPresented: $showNextEventEditor) {
             if let template = event.template {
                 EventEditorView(template: template, suggestedDate: suggestedNextDate, onSaved: {
+                    completeEvent()
                     showNextEventEditor = false
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                         dismiss()
@@ -204,50 +210,96 @@ struct EventDetailView: View {
     // MARK: - Detail Card
 
     private var detailCard: some View {
-        let hasDetails = !event.memo.isEmpty || !event.urlString.isEmpty || event.amount != nil
+        VStack(alignment: .leading, spacing: 12) {
+            if !event.memo.isEmpty {
+                detailRow(label: "メモ") {
+                    Text(event.memo)
+                        .font(.system(size: 14))
+                        .foregroundStyle(Palette.ink)
+                }
+            }
 
-        return Group {
-            if hasDetails {
-                VStack(alignment: .leading, spacing: 12) {
-                    if !event.memo.isEmpty {
-                        detailRow(label: "メモ") {
-                            Text(event.memo)
-                                .font(.system(size: 14))
-                                .foregroundStyle(Palette.ink)
-                        }
+            if !event.urlString.isEmpty {
+                detailRow(label: "URL") {
+                    if let url = URL(string: event.urlString),
+                       let scheme = url.scheme,
+                       ["http", "https"].contains(scheme) {
+                        Link(event.urlString, destination: url)
+                            .font(.system(size: 14))
+                            .lineLimit(1)
+                    } else {
+                        Text(event.urlString)
+                            .font(.system(size: 14))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
                     }
+                }
+            }
 
-                    if !event.urlString.isEmpty {
-                        detailRow(label: "URL") {
-                            if let url = URL(string: event.urlString),
-                               let scheme = url.scheme,
-                               ["http", "https"].contains(scheme) {
-                                Link(event.urlString, destination: url)
-                                    .font(.system(size: 14))
-                                    .lineLimit(1)
-                            } else {
-                                Text(event.urlString)
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(Palette.ink)
-                                    .lineLimit(1)
-                            }
-                        }
+            amountRow
+        }
+        .padding(16)
+        .background(Palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
+    }
+
+    private var amountRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("金額")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(Palette.inkFaint)
+                .textCase(.uppercase)
+
+            if showAmountEditor {
+                HStack {
+                    Text("¥")
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundStyle(Palette.inkSoft)
+                    TextField("0", text: $amountText)
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .keyboardType(.numberPad)
+                        .foregroundStyle(Palette.ink)
+                    Button("保存") {
+                        saveAmount()
                     }
-
-                    if let amount = event.amount {
-                        detailRow(label: "金額") {
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                }
+            } else {
+                Button {
+                    amountText = event.amount.map { "\($0 as NSDecimalNumber)" } ?? ""
+                    showAmountEditor = true
+                } label: {
+                    HStack(spacing: 6) {
+                        if let amount = event.amount {
                             Text("¥\(amount as NSDecimalNumber)")
                                 .font(.system(size: 22, weight: .bold, design: .rounded))
                                 .foregroundStyle(Palette.ink)
+                        } else {
+                            Text("金額を入力")
+                                .font(.system(size: 14))
+                                .foregroundStyle(Palette.inkFaint)
                         }
+                        Image(systemName: "pencil")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Palette.inkFaint)
                     }
                 }
-                .padding(16)
-                .background(Palette.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
+                .buttonStyle(.plain)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func saveAmount() {
+        if let value = Int(amountText), value > 0 {
+            event.amount = Decimal(value)
+        } else {
+            event.amount = nil
+        }
+        try? modelContext.save()
+        showAmountEditor = false
     }
 
     private func detailRow<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
@@ -279,6 +331,23 @@ struct EventDetailView: View {
 
         try? modelContext.save()
         dismiss()
+    }
+
+    // MARK: - Complete
+
+    private func completeEvent() {
+        NotificationScheduler.shared.cancelNotifications(for: event)
+        event.status = .completed
+        event.completedAt = .now
+        try? modelContext.save()
+    }
+
+    private func completeAndDismiss(additionalWork: (() -> Void)? = nil) {
+        completeEvent()
+        additionalWork?()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            dismiss()
+        }
     }
 
     // MARK: - Complete Button

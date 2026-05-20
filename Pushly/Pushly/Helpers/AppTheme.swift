@@ -5,7 +5,6 @@ enum AppTheme: String, CaseIterable, Identifiable {
     case monotone
     case yellow
     case blue
-    case cream
     case green
 
     var id: String { rawValue }
@@ -16,7 +15,6 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .monotone: "モノトーン"
         case .yellow:   "イエロー"
         case .blue:     "ブルー"
-        case .cream:    "クリーム"
         case .green:    "グリーン"
         }
     }
@@ -39,10 +37,6 @@ enum AppTheme: String, CaseIterable, Identifiable {
             (Color(red: 0.878, green: 0.929, blue: 0.969),
              Color(red: 0.847, green: 0.878, blue: 0.949),
              Color(red: 0.890, green: 0.863, blue: 0.933))
-        case .cream:
-            (Color(red: 0.984, green: 0.973, blue: 0.949),
-             Color(red: 0.973, green: 0.953, blue: 0.918),
-             Color(red: 0.961, green: 0.937, blue: 0.910))
         case .green:
             (Color(red: 0.890, green: 0.949, blue: 0.898),
              Color(red: 0.859, green: 0.922, blue: 0.878),

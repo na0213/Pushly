@@ -8,10 +8,8 @@ enum CompletionChoice {
 }
 
 struct CompletionSheet: View {
-    @Environment(\.modelContext) private var modelContext
-
     let event: Event
-    var onComplete: (CompletionChoice) -> Void
+    var onChoose: (CompletionChoice) -> Void
 
     @State private var followUpMonths = 12
 
@@ -36,9 +34,7 @@ struct CompletionSheet: View {
                         title: "次回の予定を作成する",
                         description: "同じテンプレートで、新しい予定日を設定します"
                     ) {
-                        NotificationScheduler.shared.cancelNotifications(for: event)
-                        completeEvent()
-                        onComplete(.createNext)
+                        onChoose(.createNext)
                     }
                 }
 
@@ -47,13 +43,7 @@ struct CompletionSheet: View {
                     title: "あとでリマインドする",
                     description: "「前回から〇ヶ月たちました」と通知します"
                 ) {
-                    NotificationScheduler.shared.cancelNotifications(for: event)
-                    event.followUpMonths = followUpMonths
-                    completeEvent()
-                    Task {
-                        await NotificationScheduler.shared.scheduleFollowUp(for: event, months: followUpMonths)
-                    }
-                    onComplete(.followUp(months: followUpMonths))
+                    onChoose(.followUp(months: followUpMonths))
                 }
 
                 HStack {
@@ -72,9 +62,7 @@ struct CompletionSheet: View {
                     title: "何もせず終了",
                     description: "履歴に保存して通知はしません"
                 ) {
-                    NotificationScheduler.shared.cancelNotifications(for: event)
-                    completeEvent()
-                    onComplete(.justFinish)
+                    onChoose(.justFinish)
                 }
             }
 
@@ -82,12 +70,6 @@ struct CompletionSheet: View {
         }
         .padding(20)
         .presentationDetents([.medium, .large])
-    }
-
-    private func completeEvent() {
-        event.status = .completed
-        event.completedAt = .now
-        try? modelContext.save()
     }
 }
 
