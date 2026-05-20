@@ -23,13 +23,30 @@ final class NotificationScheduler {
 
         cancelNotifications(for: event)
 
-        guard let rules = event.template?.notificationRules else { return }
+        guard let template = event.template else {
+            #if DEBUG
+            print("[Pushly] scheduleNotifications: event.template is nil for '\(event.name)'")
+            #endif
+            return
+        }
+
+        guard let rules = template.notificationRules, !rules.isEmpty else {
+            #if DEBUG
+            print("[Pushly] scheduleNotifications: no notificationRules for template '\(template.name)'")
+            #endif
+            return
+        }
+
         let enabledRules = rules.filter(\.isEnabled)
+
+        #if DEBUG
+        print("[Pushly] scheduleNotifications: '\(event.name)' has \(enabledRules.count) enabled rules, notifyTime=\(template.notifyHour):\(String(format: "%02d", template.notifyMinute))")
+        #endif
 
         var ids: [String] = []
 
-        let hour = event.template?.notifyHour ?? 9
-        let minute = event.template?.notifyMinute ?? 0
+        let hour = template.notifyHour
+        let minute = template.notifyMinute
 
         for rule in enabledRules {
             let daysBefore = rule.timing.daysBefore(custom: rule.customDaysBefore)
@@ -39,6 +56,11 @@ final class NotificationScheduler {
             }
 
             let fireAt = fireTimeOnDate(fireDate, hour: hour, minute: minute)
+
+            #if DEBUG
+            print("[Pushly]   rule '\(rule.timing.label)' (\(daysBefore) days before): fireAt=\(fireAt), now=\(Date.now), willSchedule=\(fireAt > .now)")
+            #endif
+
             guard fireAt > .now else { continue }
 
             let id = "event-\(event.id)-rule-\(rule.id)"
@@ -53,14 +75,22 @@ final class NotificationScheduler {
             do {
                 try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
                 ids.append(id)
+                #if DEBUG
+                print("[Pushly]   ✓ scheduled '\(id)'")
+                #endif
             } catch {
                 #if DEBUG
-                print("Notification schedule failed: \(error)")
+                print("[Pushly]   ✗ schedule failed: \(error)")
                 #endif
             }
         }
 
         event.pendingNotificationIDs = ids
+
+        #if DEBUG
+        let pending = await center.pendingNotificationRequests()
+        print("[Pushly] Total pending notifications: \(pending.count)")
+        #endif
     }
 
     // MARK: - Cancel
@@ -99,7 +129,7 @@ final class NotificationScheduler {
             event.pendingNotificationIDs.append(id)
         } catch {
             #if DEBUG
-            print("Follow-up schedule failed: \(error)")
+            print("[Pushly] Follow-up schedule failed: \(error)")
             #endif
         }
     }

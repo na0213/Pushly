@@ -207,7 +207,7 @@ struct EventCardView: View {
         HStack(alignment: .center) {
             HStack(spacing: 12) {
                 RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(isToday ? .white.opacity(0.4) : accentColor)
+                    .fill(accentColor)
                     .frame(width: 3, height: 36)
 
                 VStack(alignment: .leading, spacing: 3) {

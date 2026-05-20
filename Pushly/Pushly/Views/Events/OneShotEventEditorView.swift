@@ -105,7 +105,7 @@ struct OneShotEventEditorView: View {
 
             // 7. Save
             Section {
-                Button { save() } label: {
+                Button { Task { await save() } } label: {
                     Text("予定を作成")
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
@@ -196,7 +196,7 @@ struct OneShotEventEditorView: View {
 
     // MARK: - Save
 
-    private func save() {
+    private func save() async {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, let category = selectedCategory else { return }
 
@@ -235,9 +235,7 @@ struct OneShotEventEditorView: View {
         modelContext.insert(event)
         try? modelContext.save()
 
-        Task {
-            await NotificationScheduler.shared.scheduleNotifications(for: event, context: modelContext)
-        }
+        await NotificationScheduler.shared.scheduleNotifications(for: event, context: modelContext)
 
         onSaved?()
         dismiss()

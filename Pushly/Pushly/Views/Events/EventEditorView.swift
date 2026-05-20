@@ -53,7 +53,7 @@ struct EventEditorView: View {
 
             Section {
                 Button {
-                    save()
+                    Task { await save() }
                 } label: {
                     Text("予定を作成")
                         .frame(maxWidth: .infinity)
@@ -120,7 +120,7 @@ struct EventEditorView: View {
 
     // MARK: - Save
 
-    private func save() {
+    private func save() async {
         let amount: Decimal? = if let value = Int(amountText), value > 0 {
             Decimal(value)
         } else {
@@ -140,9 +140,7 @@ struct EventEditorView: View {
         modelContext.insert(event)
         try? modelContext.save()
 
-        Task {
-            await NotificationScheduler.shared.scheduleNotifications(for: event, context: modelContext)
-        }
+        await NotificationScheduler.shared.scheduleNotifications(for: event, context: modelContext)
 
         onSaved?()
         dismiss()

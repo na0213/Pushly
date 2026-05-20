@@ -12,6 +12,7 @@ struct TemplatesView: View {
     @State private var showNewTemplate = false
     @State private var showCategoryManager = false
     @State private var templateToDelete: Template?
+    @State private var isEditing = false
 
     var body: some View {
         NavigationStack {
@@ -88,6 +89,17 @@ struct TemplatesView: View {
 
             Spacer()
 
+            if !templates.isEmpty {
+                Button {
+                    withAnimation { isEditing.toggle() }
+                } label: {
+                    Text(isEditing ? "完了" : "並べ替え")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Palette.inkSoft)
+                }
+                .padding(.trailing, 12)
+            }
+
             Button {
                 showNewTemplate = true
             } label: {
@@ -122,8 +134,11 @@ struct TemplatesView: View {
                 NavigationLink {
                     TemplateEditorView(template: template)
                 } label: {
-                    TemplateRowView(template: template)
+                    TemplateCardLabel(template: template)
                 }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     Button(role: .destructive) {
                         templateToDelete = template
@@ -139,9 +154,19 @@ struct TemplatesView: View {
                     .tint(.gray)
                 }
             }
+            .onMove(perform: moveTemplates)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .environment(\.editMode, .constant(isEditing ? .active : .inactive))
+    }
+
+    private func moveTemplates(from source: IndexSet, to destination: Int) {
+        var ordered = templates.map { $0 }
+        ordered.move(fromOffsets: source, toOffset: destination)
+        for (i, t) in ordered.enumerated() {
+            t.sortOrder = i
+        }
     }
 
     // MARK: - Footer
@@ -177,7 +202,59 @@ struct TemplatesView: View {
     }
 }
 
-// MARK: - TemplateRowView
+// MARK: - TemplateCardLabel (card style matching EventCardView)
+
+struct TemplateCardLabel: View {
+    let template: Template
+
+    private var accentColor: Color {
+        categoryColor(from: template.category?.hexColor ?? "#888888")
+    }
+
+    private var enabledRuleCount: Int {
+        template.notificationRules?.filter(\.isEnabled).count ?? 0
+    }
+
+    var body: some View {
+        HStack(alignment: .center) {
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(accentColor)
+                    .frame(width: 3, height: 36)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    if let categoryName = template.category?.name {
+                        Text(categoryName)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(Palette.inkFaint)
+                            .textCase(.uppercase)
+                    }
+                    Text(template.name)
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Palette.ink)
+                }
+            }
+
+            Spacer()
+
+            HStack(spacing: 4) {
+                Image(systemName: "bell.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Palette.inkFaint)
+                Text("\(enabledRuleCount)")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Palette.ink)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(Palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
+    }
+}
+
+// MARK: - TemplateRowView (used by TemplatePickerView and ArchivedTemplatesView)
 
 struct TemplateRowView: View {
     let template: Template
