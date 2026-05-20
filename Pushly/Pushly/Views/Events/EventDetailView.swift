@@ -9,6 +9,7 @@ struct EventDetailView: View {
     @State private var showNextEventEditor = false
     @State private var suggestedNextDate: Date?
     @State private var shouldDismissAfterSheet = false
+    @State private var shouldDismissAfterEditor = false
 
     private var daysLeft: Int { event.scheduledDate.daysFromNow }
 
@@ -58,8 +59,14 @@ struct EventDetailView: View {
         .navigationDestination(isPresented: $showNextEventEditor) {
             if let template = event.template {
                 EventEditorView(template: template, suggestedDate: suggestedNextDate, onSaved: {
-                    dismiss()
+                    shouldDismissAfterEditor = true
                 })
+            }
+        }
+        .onChange(of: showNextEventEditor) { _, isShowing in
+            if !isShowing && shouldDismissAfterEditor {
+                shouldDismissAfterEditor = false
+                dismiss()
             }
         }
     }
