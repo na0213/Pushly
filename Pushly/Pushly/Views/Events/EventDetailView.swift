@@ -2,11 +2,13 @@ import SwiftUI
 import SwiftData
 
 struct EventDetailView: View {
+    @Environment(\.dismiss) private var dismiss
     @Bindable var event: Event
 
     @State private var showCompletionSheet = false
     @State private var showNextEventEditor = false
     @State private var suggestedNextDate: Date?
+    @State private var shouldDismissAfterSheet = false
 
     private var daysLeft: Int { event.scheduledDate.daysFromNow }
 
@@ -34,21 +36,30 @@ struct EventDetailView: View {
         }
         .navigationTitle("予定の詳細")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showCompletionSheet) {
+        .sheet(isPresented: $showCompletionSheet, onDismiss: {
+            if shouldDismissAfterSheet {
+                shouldDismissAfterSheet = false
+                dismiss()
+            }
+        }) {
             CompletionSheet(event: event) { choice in
                 showCompletionSheet = false
                 switch choice {
                 case .createNext:
                     suggestedNextDate = Calendar.current.date(byAdding: .year, value: 1, to: event.scheduledDate)
-                    showNextEventEditor = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        showNextEventEditor = true
+                    }
                 case .followUp, .justFinish:
-                    break
+                    shouldDismissAfterSheet = true
                 }
             }
         }
         .navigationDestination(isPresented: $showNextEventEditor) {
             if let template = event.template {
-                EventEditorView(template: template, suggestedDate: suggestedNextDate)
+                EventEditorView(template: template, suggestedDate: suggestedNextDate, onSaved: {
+                    dismiss()
+                })
             }
         }
     }
