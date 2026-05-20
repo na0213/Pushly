@@ -9,6 +9,7 @@ struct CategoryManagerView: View {
     @State private var newName = ""
     @State private var selectedHex = CATEGORY_COLOR_PALETTE[0]
     @State private var categoryToDelete: Category?
+    @State private var isReordering = false
 
     var body: some View {
         NavigationStack {
@@ -19,15 +20,7 @@ struct CategoryManagerView: View {
                     }
                     .onMove(perform: moveCategories)
                 } header: {
-                    HStack(spacing: 4) {
-                        Text("カテゴリ一覧")
-                        Spacer()
-                        Image(systemName: "arrow.up.arrow.down")
-                            .font(.system(size: 9))
-                        Text("長押しで並べ替え")
-                            .font(.system(size: 10))
-                    }
-                    .foregroundStyle(Palette.inkFaint)
+                    Text("カテゴリ一覧")
                 }
 
                 Section("新規カテゴリ") {
@@ -41,10 +34,19 @@ struct CategoryManagerView: View {
                     .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            .environment(\.editMode, .constant(.active))
+            .environment(\.editMode, isReordering ? .constant(.active) : .constant(.inactive))
             .navigationTitle("カテゴリ管理")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        withAnimation { isReordering.toggle() }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.system(size: 13))
+                            .foregroundStyle(isReordering ? Palette.ink : Palette.inkSoft)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("閉じる") { dismiss() }
                 }

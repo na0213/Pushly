@@ -12,6 +12,7 @@ struct TemplatesView: View {
     @State private var showNewTemplate = false
     @State private var showCategoryManager = false
     @State private var templateToDelete: Template?
+    @State private var isReordering = false
 
     var body: some View {
         NavigationStack {
@@ -105,25 +106,31 @@ struct TemplatesView: View {
     }
 
     private var description: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .top) {
             Text("繰り返し発生する予定の通知設定を保存できます。テンプレートから予定を作ると、毎回の通知設定が不要になります。")
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.inkSoft)
 
             if !templates.isEmpty {
-                HStack(spacing: 4) {
+                Spacer(minLength: 8)
+
+                Button {
+                    withAnimation { isReordering.toggle() }
+                } label: {
                     Image(systemName: "arrow.up.arrow.down")
-                        .font(.system(size: 10))
-                    Text("長押しでドラッグして並べ替えできます")
-                        .font(.system(size: 11))
+                        .font(.system(size: 14))
+                        .foregroundStyle(isReordering ? .white : Palette.inkSoft)
+                        .frame(width: 32, height: 32)
+                        .background(isReordering ? Palette.ink : Palette.surface)
+                        .clipShape(Circle())
+                        .shadow(color: Palette.ink.opacity(0.08), radius: 4, x: 0, y: 2)
                 }
-                .foregroundStyle(Palette.inkFaint)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
         .padding(.top, 6)
-        .padding(.bottom, 20)
+        .padding(.bottom, 12)
     }
 
     // MARK: - Template List
@@ -131,9 +138,14 @@ struct TemplatesView: View {
     private var templateList: some View {
         List {
             ForEach(templates) { template in
-                NavigationLink {
-                    TemplateEditorView(template: template)
-                } label: {
+                ZStack {
+                    NavigationLink {
+                        TemplateEditorView(template: template)
+                    } label: {
+                        EmptyView()
+                    }
+                    .opacity(0)
+
                     TemplateCardLabel(template: template)
                 }
                 .listRowBackground(Color.clear)
@@ -158,7 +170,7 @@ struct TemplatesView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .environment(\.editMode, .constant(.active))
+        .environment(\.editMode, isReordering ? .constant(.active) : .constant(.inactive))
     }
 
     private func moveTemplates(from source: IndexSet, to destination: Int) {
@@ -245,6 +257,11 @@ struct TemplateCardLabel: View {
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .foregroundStyle(Palette.ink)
             }
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.inkFaint)
+                .padding(.leading, 4)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
