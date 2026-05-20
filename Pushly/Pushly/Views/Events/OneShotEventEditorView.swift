@@ -233,6 +233,7 @@ struct OneShotEventEditorView: View {
         event.urlString = urlString
         event.amount = amount
         modelContext.insert(event)
+        try? modelContext.save()
 
         Task {
             await NotificationScheduler.shared.scheduleNotifications(for: event, context: modelContext)

@@ -232,6 +232,7 @@ struct TemplateEditorView: View {
             insertRules(for: newTemplate)
         }
 
+        try? modelContext.save()
         dismiss()
     }
 
