@@ -18,17 +18,29 @@ struct TemplatesView: View {
             ZStack {
                 AppBackground()
 
-                ScrollView {
+                if templates.isEmpty {
                     VStack(spacing: 0) {
                         header
                         description
 
-                        if templates.isEmpty {
-                            emptyState
-                        } else {
-                            templateCards
+                        VStack(spacing: 8) {
+                            Spacer()
+                            Text("テンプレートを作成しましょう")
+                                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Palette.ink)
+                            Text("免許更新、健康診断など")
+                                .font(.system(size: 14))
+                                .foregroundStyle(Palette.inkSoft)
+                            Spacer()
                         }
 
+                        footerLinks
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        header
+                        description
+                        templateList
                         footerLinks
                     }
                 }
@@ -102,31 +114,16 @@ struct TemplatesView: View {
             .padding(.bottom, 20)
     }
 
-    // MARK: - Empty
+    // MARK: - Template List
 
-    private var emptyState: some View {
-        VStack(spacing: 8) {
-            Text("テンプレートを作成しましょう")
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
-                .foregroundStyle(Palette.ink)
-            Text("免許更新、健康診断など")
-                .font(.system(size: 14))
-                .foregroundStyle(Palette.inkSoft)
-        }
-        .padding(.vertical, 60)
-    }
-
-    // MARK: - Template Cards
-
-    private var templateCards: some View {
-        LazyVStack(spacing: 0) {
+    private var templateList: some View {
+        List {
             ForEach(templates) { template in
                 NavigationLink {
                     TemplateEditorView(template: template)
                 } label: {
                     TemplateRowView(template: template)
                 }
-                .buttonStyle(.plain)
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     Button(role: .destructive) {
                         templateToDelete = template
@@ -143,7 +140,8 @@ struct TemplatesView: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
     }
 
     // MARK: - Footer
