@@ -12,7 +12,6 @@ struct HomeView: View {
 
     @State private var selectedCategoryID: UUID?
     @State private var showCreateSheet = false
-    @State private var showSettings = false
     @State private var eventToDelete: Event?
 
     private var filteredEvents: [Event] {
@@ -44,9 +43,6 @@ struct HomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showCreateSheet) {
                 CreateMethodPickerView()
-            }
-            .sheet(isPresented: $showSettings) {
-                SettingsView()
             }
             .alert("この予定を削除しますか？", isPresented: deleteAlertBinding) {
                 Button("削除", role: .destructive) {
@@ -81,15 +77,6 @@ struct HomeView: View {
                 .foregroundStyle(Palette.ink)
 
             Spacer()
-
-            Button {
-                showSettings = true
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 16))
-                    .foregroundStyle(Palette.inkSoft)
-            }
-            .padding(.trailing, 12)
 
             Button {
                 showCreateSheet = true

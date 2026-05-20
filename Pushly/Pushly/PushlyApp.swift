@@ -31,6 +31,7 @@ struct PushlyApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .environment(ThemeStore.shared)
                 .task {
                     _ = try? await NotificationScheduler.shared.requestAuthorization()
                 }

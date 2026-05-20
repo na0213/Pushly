@@ -17,6 +17,11 @@ struct RootView: View {
                 .tabItem {
                     Label("履歴", systemImage: "archivebox")
                 }
+
+            SettingsView()
+                .tabItem {
+                    Label("設定", systemImage: "gearshape")
+                }
         }
         .tint(Palette.ink)
     }

@@ -3,9 +3,9 @@ import SwiftUI
 // MARK: - Palette
 
 enum Palette {
-    static let bgStart    = Color(red: 0.961, green: 0.929, blue: 0.894)
-    static let bgMid      = Color(red: 0.941, green: 0.863, blue: 0.878)
-    static let bgEnd      = Color(red: 0.863, green: 0.894, blue: 0.933)
+    static var bgStart: Color { ThemeStore.shared.current.bgColors.start }
+    static var bgMid:   Color { ThemeStore.shared.current.bgColors.mid }
+    static var bgEnd:   Color { ThemeStore.shared.current.bgColors.end }
     static let surface    = Color.white
     static let ink        = Color(red: 0.122, green: 0.122, blue: 0.141)
     static let inkSoft    = Color(red: 0.420, green: 0.420, blue: 0.470)
@@ -20,47 +20,45 @@ enum Palette {
 // MARK: - App Background
 
 struct AppBackground: View {
+    var themeStore = ThemeStore.shared
+
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Palette.bgStart, Palette.bgMid, Palette.bgEnd],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .overlay {
+        let theme = themeStore.current
+        let colors = theme.bgColors
+        if theme == .monotone {
+            colors.start
+                .ignoresSafeArea()
+        } else {
+            ZStack {
                 LinearGradient(
-                    stops: [
-                        .init(color: Palette.bgStart, location: 0),
-                        .init(color: Palette.bgMid, location: 0.45),
-                        .init(color: Palette.bgEnd, location: 1.0),
-                    ],
+                    colors: [colors.start, colors.mid, colors.end],
                     startPoint: .top,
                     endPoint: .bottom
                 )
+
+                RadialGradient(
+                    colors: [colors.start.opacity(0.6), .clear],
+                    center: .top,
+                    startRadius: 0,
+                    endRadius: 500
+                )
+
+                RadialGradient(
+                    colors: [colors.mid.opacity(0.4), .clear],
+                    center: UnitPoint(x: 0.85, y: 0.5),
+                    startRadius: 0,
+                    endRadius: 400
+                )
+
+                RadialGradient(
+                    colors: [colors.end.opacity(0.5), .clear],
+                    center: UnitPoint(x: 0.15, y: 0.9),
+                    startRadius: 0,
+                    endRadius: 450
+                )
             }
-
-            RadialGradient(
-                colors: [Palette.bgStart.opacity(0.6), .clear],
-                center: .top,
-                startRadius: 0,
-                endRadius: 500
-            )
-
-            RadialGradient(
-                colors: [Palette.bgMid.opacity(0.4), .clear],
-                center: UnitPoint(x: 0.85, y: 0.5),
-                startRadius: 0,
-                endRadius: 400
-            )
-
-            RadialGradient(
-                colors: [Palette.bgEnd.opacity(0.5), .clear],
-                center: UnitPoint(x: 0.15, y: 0.9),
-                startRadius: 0,
-                endRadius: 450
-            )
+            .ignoresSafeArea()
         }
-        .ignoresSafeArea()
     }
 }
 

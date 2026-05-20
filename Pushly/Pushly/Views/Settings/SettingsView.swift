@@ -1,174 +1,226 @@
 import SwiftUI
-import CloudKit
-import UserNotifications
 
 struct SettingsView: View {
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var iCloudStatus: CKAccountStatus?
-    @State private var notificationStatus: UNAuthorizationStatus?
-
     var body: some View {
         NavigationStack {
-            Form {
-                syncSection
-                notificationSection
-                linksSection
-                aboutSection
-            }
-            .navigationTitle("設定")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("閉じる") { dismiss() }
+            ZStack {
+                AppBackground()
+
+                ScrollView {
+                    VStack(spacing: 16) {
+                        header
+                        premiumCard
+                        appearanceSection
+                        supportSection
+                        aboutSection
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 32)
                 }
             }
-            .task {
-                await loadStatuses()
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 
-    // MARK: - iCloud Sync
+    // MARK: - Header
 
-    private var syncSection: some View {
-        Section {
-            HStack {
-                Label("iCloud 同期", systemImage: "icloud")
-                    .font(.system(size: 15))
+    private var header: some View {
+        HStack {
+            Text("設定")
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .foregroundStyle(Palette.ink)
+            Spacer()
+        }
+        .padding(.top, 12)
+        .padding(.bottom, 4)
+    }
+
+    // MARK: - Premium Card
+
+    private var premiumCard: some View {
+        NavigationLink {
+            PremiumView()
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "crown.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [Color(red: 0.85, green: 0.65, blue: 0.35), Color(red: 0.95, green: 0.80, blue: 0.45)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Pushly Premium")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text("すべての機能を解放する")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+
                 Spacer()
-                Text(iCloudStatusText)
-                    .font(.system(size: 14))
-                    .foregroundStyle(iCloudStatusColor)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.5))
             }
-        } footer: {
-            Text("データは iCloud を通じて自動的に同期されます。")
+            .padding(16)
+            .background(Palette.ink)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
+        .buttonStyle(.plain)
     }
 
-    private var iCloudStatusText: String {
-        switch iCloudStatus {
-        case .available:     "有効"
-        case .noAccount:     "未ログイン"
-        case .restricted:    "制限あり"
-        case .couldNotDetermine, .none: "確認中…"
-        case .temporarilyUnavailable: "一時的に利用不可"
-        @unknown default:    "不明"
-        }
-    }
+    // MARK: - Appearance
 
-    private var iCloudStatusColor: Color {
-        switch iCloudStatus {
-        case .available: .green
-        case .noAccount, .restricted, .temporarilyUnavailable: .orange
-        default: Palette.inkSoft
-        }
-    }
+    private var appearanceSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("外観")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Palette.inkFaint)
+                .textCase(.uppercase)
+                .padding(.leading, 4)
 
-    // MARK: - Notification
-
-    private var notificationSection: some View {
-        Section {
-            Button {
-                openAppSettings()
+            NavigationLink {
+                ThemePickerView()
             } label: {
-                HStack {
-                    Label("通知", systemImage: "bell.badge")
-                        .font(.system(size: 15))
-                        .foregroundStyle(Palette.ink)
-                    Spacer()
-                    Text(notificationStatusText)
-                        .font(.system(size: 14))
-                        .foregroundStyle(notificationStatusColor)
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Palette.inkFaint)
+                settingsRow(icon: "paintpalette", title: "背景テーマ", value: ThemeStore.shared.current.displayName)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - Support
+
+    private var supportSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("サポート")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Palette.inkFaint)
+                .textCase(.uppercase)
+                .padding(.leading, 4)
+
+            VStack(spacing: 0) {
+                Link(destination: URL(string: "mailto:natsumikan0213@gmail.com?subject=Pushly%20お問い合わせ")!) {
+                    settingsRowContent(icon: "envelope", title: "お問い合わせ")
+                }
+
+                Divider().padding(.leading, 48)
+
+                Link(destination: URL(string: "https://example.com/privacy")!) {
+                    settingsRowContent(icon: "hand.raised", title: "プライバシーポリシー")
+                }
+
+                Divider().padding(.leading, 48)
+
+                Link(destination: URL(string: "https://example.com/terms")!) {
+                    settingsRowContent(icon: "doc.text", title: "利用規約")
+                }
+
+                Divider().padding(.leading, 48)
+
+                Link(destination: URL(string: "https://example.com/legal")!) {
+                    settingsRowContent(icon: "building.columns", title: "特定商取引法に基づく表記")
                 }
             }
-        } footer: {
-            Text("通知時刻はテンプレートごとに設定できます。タップすると設定アプリを開きます。")
-        }
-    }
-
-    private var notificationStatusText: String {
-        switch notificationStatus {
-        case .authorized:    "許可済み"
-        case .denied:        "拒否"
-        case .provisional:   "仮許可"
-        case .ephemeral:     "一時的"
-        case .notDetermined, .none: "未設定"
-        @unknown default:    "不明"
-        }
-    }
-
-    private var notificationStatusColor: Color {
-        switch notificationStatus {
-        case .authorized, .provisional, .ephemeral: .green
-        case .denied: .red
-        default: .orange
-        }
-    }
-
-    // MARK: - Links
-
-    private var linksSection: some View {
-        Section("サポート") {
-            Link(destination: URL(string: "https://example.com/privacy")!) {
-                Label("プライバシーポリシー", systemImage: "hand.raised")
-                    .font(.system(size: 15))
-                    .foregroundStyle(Palette.ink)
-            }
-
-            Link(destination: URL(string: "https://example.com/terms")!) {
-                Label("利用規約", systemImage: "doc.text")
-                    .font(.system(size: 15))
-                    .foregroundStyle(Palette.ink)
-            }
-
-            Link(destination: URL(string: "mailto:natsumikan0213@gmail.com?subject=Pushly%20お問い合わせ")!) {
-                Label("お問い合わせ", systemImage: "envelope")
-                    .font(.system(size: 15))
-                    .foregroundStyle(Palette.ink)
-            }
+            .background(Palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
         }
     }
 
     // MARK: - About
 
     private var aboutSection: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("アプリ情報")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Palette.inkFaint)
+                .textCase(.uppercase)
+                .padding(.leading, 4)
+
             HStack {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 16))
+                    .foregroundStyle(Palette.inkSoft)
+                    .frame(width: 28)
+
                 Text("バージョン")
                     .font(.system(size: 15))
+                    .foregroundStyle(Palette.ink)
+
                 Spacer()
+
                 Text(appVersion)
                     .font(.system(size: 14))
                     .foregroundStyle(Palette.inkSoft)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .background(Palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
         }
+    }
+
+    // MARK: - Helpers
+
+    private func settingsRow(icon: String, title: String, value: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 16))
+                .foregroundStyle(Palette.inkSoft)
+                .frame(width: 28)
+
+            Text(title)
+                .font(.system(size: 15))
+                .foregroundStyle(Palette.ink)
+
+            Spacer()
+
+            Text(value)
+                .font(.system(size: 14))
+                .foregroundStyle(Palette.inkSoft)
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.inkFaint)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(Palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
+    }
+
+    private func settingsRowContent(icon: String, title: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 16))
+                .foregroundStyle(Palette.inkSoft)
+                .frame(width: 28)
+
+            Text(title)
+                .font(.system(size: 15))
+                .foregroundStyle(Palette.ink)
+
+            Spacer()
+
+            Image(systemName: "arrow.up.right")
+                .font(.system(size: 11))
+                .foregroundStyle(Palette.inkFaint)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
     }
 
     private var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
         return build.isEmpty ? version : "\(version) (\(build))"
-    }
-
-    // MARK: - Helpers
-
-    private func loadStatuses() async {
-        do {
-            iCloudStatus = try await CKContainer.default().accountStatus()
-        } catch {
-            iCloudStatus = .couldNotDetermine
-        }
-
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        notificationStatus = settings.authorizationStatus
-    }
-
-    private func openAppSettings() {
-        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-        UIApplication.shared.open(url)
     }
 }
