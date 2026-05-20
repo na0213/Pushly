@@ -143,7 +143,7 @@ struct HomeView: View {
                 filterChip(label: "すべて", dotColor: nil, isActive: selectedCategoryID == nil) {
                     selectedCategoryID = nil
                 }
-                ForEach(categories) { category in
+                ForEach(categories.filter { !$0.isHidden }) { category in
                     filterChip(
                         label: category.name,
                         dotColor: categoryColor(from: category.hexColor),

@@ -32,21 +32,21 @@ enum AppTheme: String, CaseIterable, Identifiable {
              Color(white: 0.94),
              Color(white: 0.92))
         case .yellow:
-            (Color(red: 0.980, green: 0.953, blue: 0.890),
-             Color(red: 0.965, green: 0.918, blue: 0.812),
-             Color(red: 0.945, green: 0.886, blue: 0.780))
+            (Color(red: 0.988, green: 0.965, blue: 0.878),
+             Color(red: 0.965, green: 0.906, blue: 0.820),
+             Color(red: 0.945, green: 0.878, blue: 0.863))
         case .blue:
-            (Color(red: 0.890, green: 0.922, blue: 0.965),
-             Color(red: 0.835, green: 0.886, blue: 0.945),
-             Color(red: 0.800, green: 0.855, blue: 0.925))
+            (Color(red: 0.878, green: 0.929, blue: 0.969),
+             Color(red: 0.847, green: 0.878, blue: 0.949),
+             Color(red: 0.890, green: 0.863, blue: 0.933))
         case .cream:
-            (Color(red: 0.976, green: 0.961, blue: 0.933),
-             Color(red: 0.957, green: 0.937, blue: 0.898),
-             Color(red: 0.937, green: 0.914, blue: 0.867))
+            (Color(red: 0.984, green: 0.973, blue: 0.949),
+             Color(red: 0.973, green: 0.953, blue: 0.918),
+             Color(red: 0.961, green: 0.937, blue: 0.910))
         case .green:
-            (Color(red: 0.898, green: 0.949, blue: 0.910),
-             Color(red: 0.847, green: 0.925, blue: 0.867),
-             Color(red: 0.808, green: 0.898, blue: 0.835))
+            (Color(red: 0.890, green: 0.949, blue: 0.898),
+             Color(red: 0.859, green: 0.922, blue: 0.878),
+             Color(red: 0.871, green: 0.906, blue: 0.937))
         }
     }
 

@@ -99,6 +99,6 @@ struct ThemePickerView: View {
 
     private func isPremiumUser() -> Bool {
         // TODO: Check StoreKit entitlement
-        false
+        true // DEBUG: 一時的に解除中
     }
 }

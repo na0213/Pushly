@@ -142,7 +142,7 @@ struct TemplateEditorView: View {
     private var categoryChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(categories) { category in
+                ForEach(categories.filter { !$0.isHidden }) { category in
                     chipButton(
                         label: category.name,
                         color: categoryColor(from: category.hexColor),

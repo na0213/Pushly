@@ -129,7 +129,7 @@ struct OneShotEventEditorView: View {
     private var categoryChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(categories) { category in
+                ForEach(categories.filter { !$0.isHidden }) { category in
                     let isSelected = selectedCategory?.id == category.id
                     Button {
                         selectedCategory = category

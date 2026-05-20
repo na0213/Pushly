@@ -12,7 +12,6 @@ struct TemplatesView: View {
     @State private var showNewTemplate = false
     @State private var showCategoryManager = false
     @State private var templateToDelete: Template?
-    @State private var isEditing = false
 
     var body: some View {
         NavigationStack {
@@ -89,17 +88,6 @@ struct TemplatesView: View {
 
             Spacer()
 
-            if !templates.isEmpty {
-                Button {
-                    withAnimation { isEditing.toggle() }
-                } label: {
-                    Text(isEditing ? "完了" : "並べ替え")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(Palette.inkSoft)
-                }
-                .padding(.trailing, 12)
-            }
-
             Button {
                 showNewTemplate = true
             } label: {
@@ -117,13 +105,25 @@ struct TemplatesView: View {
     }
 
     private var description: some View {
-        Text("繰り返し発生する予定の通知設定を保存できます。テンプレートから予定を作ると、毎回の通知設定が不要になります。")
-            .font(.system(size: 13))
-            .foregroundStyle(Palette.inkSoft)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.top, 6)
-            .padding(.bottom, 20)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("繰り返し発生する予定の通知設定を保存できます。テンプレートから予定を作ると、毎回の通知設定が不要になります。")
+                .font(.system(size: 13))
+                .foregroundStyle(Palette.inkSoft)
+
+            if !templates.isEmpty {
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.system(size: 10))
+                    Text("長押しでドラッグして並べ替えできます")
+                        .font(.system(size: 11))
+                }
+                .foregroundStyle(Palette.inkFaint)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.top, 6)
+        .padding(.bottom, 20)
     }
 
     // MARK: - Template List
@@ -158,7 +158,7 @@ struct TemplatesView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .environment(\.editMode, .constant(isEditing ? .active : .inactive))
+        .environment(\.editMode, .constant(.active))
     }
 
     private func moveTemplates(from source: IndexSet, to destination: Int) {

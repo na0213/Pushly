@@ -8,6 +8,7 @@ final class Category {
     var hexColor: String = "#6b8fb8"
     var createdAt: Date = Date.now
     var sortOrder: Int = 0
+    var isHidden: Bool = false
 
     @Relationship(inverse: \Template.category)
     var templates: [Template]?
