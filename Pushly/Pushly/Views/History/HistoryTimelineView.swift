@@ -11,6 +11,8 @@ struct HistoryTimelineView: View {
     )
     private var completedEvents: [Event]
 
+    @State private var showPremiumPrompt = false
+
     private var filteredEvents: [Event] {
         guard let selectedCategoryID else { return completedEvents }
         return completedEvents.filter { $0.category?.id == selectedCategoryID }
@@ -25,12 +27,21 @@ struct HistoryTimelineView: View {
                     LazyVStack(spacing: 12) {
                         ForEach(filteredEvents) { event in
                             if let template = event.template {
-                                NavigationLink {
-                                    SeriesDetailView(template: template)
-                                } label: {
-                                    HistoryItemView(event: event)
+                                if PremiumStore.isUnlocked {
+                                    NavigationLink {
+                                        SeriesDetailView(template: template)
+                                    } label: {
+                                        HistoryItemView(event: event)
+                                    }
+                                    .buttonStyle(.plain)
+                                } else {
+                                    Button {
+                                        showPremiumPrompt = true
+                                    } label: {
+                                        HistoryItemView(event: event)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             } else {
                                 HistoryItemView(event: event)
                             }
@@ -40,6 +51,11 @@ struct HistoryTimelineView: View {
                     .padding(.bottom, 100)
                 }
             }
+        }
+        .alert("プレミアム機能です", isPresented: $showPremiumPrompt) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("履歴の詳細表示にはプレミアムプランが必要です。")
         }
     }
 

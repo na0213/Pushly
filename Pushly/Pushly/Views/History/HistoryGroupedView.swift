@@ -40,6 +40,8 @@ struct HistoryGroupedView: View {
         return dict.values.sorted { $0.latestDate > $1.latestDate }
     }
 
+    @State private var showPremiumPrompt = false
+
     var body: some View {
         Group {
             if groups.isEmpty {
@@ -48,18 +50,32 @@ struct HistoryGroupedView: View {
                 ScrollView {
                     LazyVStack(spacing: 12) {
                         ForEach(groups, id: \.template.id) { group in
-                            NavigationLink {
-                                SeriesDetailView(template: group.template)
-                            } label: {
-                                GroupedCardView(group: group)
+                            if PremiumStore.isUnlocked {
+                                NavigationLink {
+                                    SeriesDetailView(template: group.template)
+                                } label: {
+                                    GroupedCardView(group: group)
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                Button {
+                                    showPremiumPrompt = true
+                                } label: {
+                                    GroupedCardView(group: group)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                     .padding(.horizontal, 20)
                     .padding(.bottom, 100)
                 }
             }
+        }
+        .alert("プレミアム機能です", isPresented: $showPremiumPrompt) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("履歴の詳細表示にはプレミアムプランが必要です。")
         }
     }
 
