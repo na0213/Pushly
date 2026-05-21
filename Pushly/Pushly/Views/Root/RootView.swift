@@ -24,5 +24,6 @@ struct RootView: View {
                 }
         }
         .tint(Palette.ink)
+        .symbolEffectsRemoved()
     }
 }
