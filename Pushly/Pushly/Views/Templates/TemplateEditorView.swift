@@ -135,7 +135,18 @@ struct TemplateEditorView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(isNew ? .visible : .hidden, for: .navigationBar)
+        .toolbar {
+            if isNew {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Palette.inkSoft)
+                    }
+                }
+            }
+        }
         .sheet(isPresented: $showCategoryManager) {
             CategoryManagerView()
         }
