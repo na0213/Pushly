@@ -13,10 +13,9 @@ struct HistoryView: View {
                 AppBackground()
 
                 VStack(spacing: 0) {
-                    header
                     modeSwitcher
                         .padding(.horizontal, 20)
-                        .padding(.top, 12)
+                        .padding(.top, 14)
 
                     categoryFilter
                         .padding(.top, 14)
@@ -34,17 +33,6 @@ struct HistoryView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
         }
-    }
-
-    private var header: some View {
-        HStack {
-            Text("履歴")
-                .font(.displayLg)
-                .foregroundStyle(Palette.ink)
-            Spacer()
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 12)
     }
 
     private var modeSwitcher: some View {
@@ -132,4 +120,3 @@ private enum HistoryMode: CaseIterable {
         }
     }
 }
-

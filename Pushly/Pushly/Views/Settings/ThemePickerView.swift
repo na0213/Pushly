@@ -21,7 +21,7 @@ struct ThemePickerView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 32)
+                .padding(.bottom, 100)
             }
         }
         .navigationTitle("背景テーマ")

@@ -23,7 +23,7 @@ struct PremiumView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 40)
+                .padding(.bottom, 100)
             }
         }
         .navigationTitle("プレミアム")

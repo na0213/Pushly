@@ -91,7 +91,7 @@ struct SeriesDetailView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
-                .padding(.bottom, 32)
+                .padding(.bottom, 100)
             }
         }
         .navigationTitle("履歴詳細")

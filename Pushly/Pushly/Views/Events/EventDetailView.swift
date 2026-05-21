@@ -36,7 +36,7 @@ struct EventDetailView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
-                .padding(.bottom, 32)
+                .padding(.bottom, 100)
             }
         }
         .navigationTitle("予定の詳細")

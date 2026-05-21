@@ -8,32 +8,18 @@ struct SettingsView: View {
 
                 ScrollView {
                     VStack(spacing: 16) {
-                        header
                         premiumCard
                         appearanceSection
                         supportSection
                         aboutSection
                     }
                     .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 32)
+                    .padding(.top, 14)
+                    .padding(.bottom, 100)
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
         }
-    }
-
-    // MARK: - Header
-
-    private var header: some View {
-        HStack {
-            Text("設定")
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .foregroundStyle(Palette.ink)
-            Spacer()
-        }
-        .padding(.top, 12)
-        .padding(.bottom, 4)
     }
 
     // MARK: - Premium Card

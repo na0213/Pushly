@@ -25,11 +25,11 @@ struct HomeView: View {
                 AppBackground()
 
                 VStack(spacing: 0) {
-                    header
+                    headerActions
 
                     if !events.isEmpty {
                         categoryFilter
-                            .padding(.top, 12)
+                            .padding(.top, 8)
                             .padding(.bottom, 16)
                     }
 
@@ -70,12 +70,8 @@ struct HomeView: View {
 
     // MARK: - Header
 
-    private var header: some View {
+    private var headerActions: some View {
         HStack(alignment: .center) {
-            Text("予定")
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .foregroundStyle(Palette.ink)
-
             Spacer()
 
             Button {
@@ -90,8 +86,7 @@ struct HomeView: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .padding(.bottom, 4)
+        .padding(.top, 10)
     }
 
     // MARK: - Empty
@@ -131,7 +126,7 @@ struct HomeView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 32)
+            .padding(.bottom, 100)
         }
     }
 

@@ -21,7 +21,7 @@ struct TemplatesView: View {
 
                 if templates.isEmpty {
                     VStack(spacing: 0) {
-                        header
+                        headerActions
                         description
 
                         VStack(spacing: 8) {
@@ -39,7 +39,7 @@ struct TemplatesView: View {
                     }
                 } else {
                     VStack(spacing: 0) {
-                        header
+                        headerActions
                         description
                         templateList
                         footerLinks
@@ -81,12 +81,8 @@ struct TemplatesView: View {
 
     // MARK: - Header
 
-    private var header: some View {
+    private var headerActions: some View {
         HStack(alignment: .center) {
-            Text("テンプレート")
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .foregroundStyle(Palette.ink)
-
             Spacer()
 
             Button {
@@ -101,8 +97,7 @@ struct TemplatesView: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .padding(.bottom, 4)
+        .padding(.top, 10)
     }
 
     private var description: some View {
@@ -210,7 +205,7 @@ struct TemplatesView: View {
             .padding(.horizontal, 20)
         }
         .padding(.top, 20)
-        .padding(.bottom, 32)
+        .padding(.bottom, 100)
     }
 }
 
