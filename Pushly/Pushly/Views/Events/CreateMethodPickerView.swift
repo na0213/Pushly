@@ -52,7 +52,11 @@ struct CreateMethodPickerView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("閉じる") { dismiss() }
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Palette.inkSoft)
+                    }
                 }
             }
             .navigationDestination(for: CreateFlowStep.self) { step in
