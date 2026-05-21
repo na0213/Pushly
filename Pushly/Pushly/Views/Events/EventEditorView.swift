@@ -88,6 +88,11 @@ struct EventEditorView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
+
+            Section {
+                Spacer().frame(height: 60)
+            }
+            .listRowBackground(Color.clear)
         }
         .navigationTitle(isEditing ? "予定の編集" : "予定の作成")
         .navigationBarTitleDisplayMode(.inline)

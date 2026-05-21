@@ -34,13 +34,7 @@ struct TemplatePickerView: View {
                         Button {
                             onSelectTemplate?(template.id)
                         } label: {
-                            HStack {
-                                TemplateRowView(template: template)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption)
-                                    .foregroundStyle(Palette.inkFaint)
-                            }
+                            TemplateRowView(template: template)
                         }
                         .buttonStyle(.plain)
                     }
