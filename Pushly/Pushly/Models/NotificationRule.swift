@@ -34,6 +34,7 @@ final class NotificationRule {
     var isEnabled: Bool = true
 
     var template: Template?
+    var event: Event?
 
     var timing: NotificationTiming {
         get { NotificationTiming(rawValue: timingRaw) ?? .dayBefore }

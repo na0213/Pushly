@@ -3,9 +3,10 @@ import SwiftUI
 enum AppTheme: String, CaseIterable, Identifiable {
     case standard
     case monotone
-    case yellow
-    case blue
-    case green
+    case warm
+    case honey
+    case mist
+    case leaf
 
     var id: String { rawValue }
 
@@ -13,9 +14,10 @@ enum AppTheme: String, CaseIterable, Identifiable {
         switch self {
         case .standard: "スタンダード"
         case .monotone: "モノトーン"
-        case .yellow:   "イエロー"
-        case .blue:     "ブルー"
-        case .green:    "グリーン"
+        case .warm:     "ウォーム"
+        case .honey:    "ハニー"
+        case .mist:     "ミスト"
+        case .leaf:     "リーフ"
         }
     }
 
@@ -29,18 +31,22 @@ enum AppTheme: String, CaseIterable, Identifiable {
             (Color(white: 0.96),
              Color(white: 0.94),
              Color(white: 0.92))
-        case .yellow:
-            (Color(red: 0.988, green: 0.965, blue: 0.878),
-             Color(red: 0.965, green: 0.906, blue: 0.820),
-             Color(red: 0.945, green: 0.878, blue: 0.863))
-        case .blue:
-            (Color(red: 0.878, green: 0.929, blue: 0.969),
-             Color(red: 0.847, green: 0.878, blue: 0.949),
-             Color(red: 0.890, green: 0.863, blue: 0.933))
-        case .green:
-            (Color(red: 0.890, green: 0.949, blue: 0.898),
-             Color(red: 0.859, green: 0.922, blue: 0.878),
-             Color(red: 0.871, green: 0.906, blue: 0.937))
+        case .warm:
+            (Color(red: 0.965, green: 0.941, blue: 0.918),
+             Color(red: 0.965, green: 0.922, blue: 0.902),
+             Color(red: 0.961, green: 0.902, blue: 0.886))
+        case .honey:
+            (Color(red: 0.994, green: 0.983, blue: 0.939),
+             Color(red: 0.983, green: 0.953, blue: 0.910),
+             Color(red: 0.973, green: 0.939, blue: 0.932))
+        case .mist:
+            (Color(red: 0.939, green: 0.965, blue: 0.985),
+             Color(red: 0.924, green: 0.939, blue: 0.975),
+             Color(red: 0.945, green: 0.932, blue: 0.967))
+        case .leaf:
+            (Color(red: 0.945, green: 0.975, blue: 0.949),
+             Color(red: 0.930, green: 0.961, blue: 0.939),
+             Color(red: 0.936, green: 0.953, blue: 0.969))
         }
     }
 
@@ -64,8 +70,18 @@ final class ThemeStore {
         }
     }
 
+    private static let legacyMapping: [String: String] = [
+        "yellow": AppTheme.honey.rawValue,
+        "blue": AppTheme.mist.rawValue,
+        "green": AppTheme.leaf.rawValue,
+    ]
+
     private init() {
-        let raw = UserDefaults.standard.string(forKey: "appTheme") ?? AppTheme.standard.rawValue
+        var raw = UserDefaults.standard.string(forKey: "appTheme") ?? AppTheme.standard.rawValue
+        if let mapped = Self.legacyMapping[raw] {
+            raw = mapped
+            UserDefaults.standard.set(raw, forKey: "appTheme")
+        }
         self.current = AppTheme(rawValue: raw) ?? .standard
     }
 }

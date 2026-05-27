@@ -6,21 +6,27 @@ struct EventDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var event: Event
 
+    @Query(filter: #Predicate<Event> { $0.statusRaw == "scheduled" })
+    private var scheduledEvents: [Event]
+
     @State private var showCompletionSheet = false
-    @State private var showNextEventEditor = false
-    @State private var showEditEditor = false
+    @State private var showNextEventCreator = false
+    @State private var showEditCreator = false
     @State private var suggestedNextDate: Date?
     @State private var showDeleteAlert = false
     @State private var showAmountEditor = false
     @State private var amountText = ""
-    @State private var pendingFollowUpMonths: Int?
+    @State private var showLimitAlert = false
+    @State private var showPremiumView = false
+
+    private static let freeEventLimit = 5
 
     private var daysLeft: Int { event.scheduledDate.daysFromNow }
 
     private var countdownLabel: String {
-        if daysLeft > 0 { "DAYS LEFT" }
-        else if daysLeft == 0 { "TODAY" }
-        else { "DAYS PAST" }
+        if daysLeft > 0 { "あと" }
+        else if daysLeft == 0 { "今日" }
+        else { "経過" }
     }
 
     var body: some View {
@@ -45,7 +51,7 @@ struct EventDetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
-                        showEditEditor = true
+                        showEditCreator = true
                     } label: {
                         Label("編集", systemImage: "pencil")
                     }
@@ -62,8 +68,20 @@ struct EventDetailView: View {
                 }
             }
         }
-        .navigationDestination(isPresented: $showEditEditor) {
-            EventEditorView(event: event)
+        .sheet(isPresented: $showEditCreator) {
+            NavigationStack {
+                EventCreatorView(event: event)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button { showEditCreator = false } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Palette.inkSoft)
+                            }
+                        }
+                    }
+            }
+            .interactiveDismissDisabled()
         }
         .alert("この予定を削除しますか？", isPresented: $showDeleteAlert) {
             Button("削除", role: .destructive) { deleteEvent() }
@@ -71,38 +89,56 @@ struct EventDetailView: View {
         } message: {
             Text("通知も取り消されます。")
         }
+        .alert("予定の上限に達しました", isPresented: $showLimitAlert) {
+            Button("プレミアムを見る") { showPremiumView = true }
+            Button("閉じる", role: .cancel) {}
+        } message: {
+            Text("無料プランでは予定は\(Self.freeEventLimit)件までです。プレミアムにアップグレードすると無制限に登録できます。")
+        }
+        .sheet(isPresented: $showPremiumView) {
+            NavigationStack {
+                PremiumView()
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button { showPremiumView = false } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Palette.inkSoft)
+                            }
+                        }
+                    }
+            }
+        }
         .sheet(isPresented: $showCompletionSheet) {
             CompletionSheet(event: event) { choice in
                 showCompletionSheet = false
                 switch choice {
                 case .createNext:
-                    suggestedNextDate = Calendar.current.date(byAdding: .year, value: 1, to: event.scheduledDate)
+                    // 現在のイベントが完了で-1、新規作成で+1 → 実質±0
+                    // なので現在の件数のままで判定
+                    if !PremiumStore.shared.isUnlocked && scheduledEvents.count > Self.freeEventLimit {
+                        showLimitAlert = true
+                        return
+                    }
+                    suggestedNextDate = .now
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                        showNextEventEditor = true
+                        showNextEventCreator = true
                     }
-                case .followUp(let months):
-                    pendingFollowUpMonths = months
-                    completeAndDismiss {
-                        event.followUpMonths = months
-                        Task {
-                            await NotificationScheduler.shared.scheduleFollowUp(for: event, months: months)
-                        }
-                    }
+                case .saveAsReminder(let intervalMonths):
+                    saveAsReminder(intervalMonths: intervalMonths)
                 case .justFinish:
                     completeAndDismiss()
                 }
             }
         }
-        .navigationDestination(isPresented: $showNextEventEditor) {
-            if let template = event.template {
-                EventEditorView(template: template, suggestedDate: suggestedNextDate, onSaved: {
-                    completeEvent()
-                    showNextEventEditor = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                        dismiss()
-                    }
-                })
-            }
+        .navigationDestination(isPresented: $showNextEventCreator) {
+            EventCreatorView(copyingFrom: event, suggestedDate: suggestedNextDate, onSaved: {
+                completeEvent()
+                showNextEventCreator = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    dismiss()
+                }
+            })
         }
     }
 
@@ -140,7 +176,7 @@ struct EventDetailView: View {
                     .font(.system(size: 64, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                 if daysLeft != 0 {
-                    Text("days")
+                    Text("日")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.white.opacity(0.4))
                 }
@@ -168,7 +204,9 @@ struct EventDetailView: View {
     // MARK: - Notification Card
 
     private var notificationCard: some View {
-        let enabledRules = (event.template?.notificationRules ?? []).filter(\.isEnabled)
+        let enabledRules = (event.notificationRules ?? [])
+            .filter(\.isEnabled)
+            .sorted { $0.timing.daysBefore(custom: $0.customDaysBefore) > $1.timing.daysBefore(custom: $1.customDaysBefore) }
 
         return Group {
             if !enabledRules.isEmpty {
@@ -316,19 +354,8 @@ struct EventDetailView: View {
     // MARK: - Delete
 
     private func deleteEvent() {
-        let isOneShot = event.template?.isOneShot ?? false
-        let templateRef = event.template
-
         NotificationScheduler.shared.cancelNotifications(for: event)
         modelContext.delete(event)
-
-        if isOneShot, let t = templateRef {
-            let remaining = (t.events ?? []).filter { $0.id != event.id }
-            if remaining.isEmpty {
-                modelContext.delete(t)
-            }
-        }
-
         try? modelContext.save()
         dismiss()
     }
@@ -342,12 +369,46 @@ struct EventDetailView: View {
         try? modelContext.save()
     }
 
-    private func completeAndDismiss(additionalWork: (() -> Void)? = nil) {
+    private func completeAndDismiss() {
         completeEvent()
-        additionalWork?()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             dismiss()
         }
+    }
+
+    private func saveAsReminder(intervalMonths: Int?) {
+        let reminder = Event(name: event.name, category: event.category, scheduledDate: .now)
+        reminder.status = .reminder
+        reminder.memo = event.memo
+        reminder.urlString = event.urlString
+        reminder.notifyHour = event.notifyHour
+        reminder.notifyMinute = event.notifyMinute
+        reminder.lastCompletedDate = .now
+        reminder.reminderIntervalMonths = intervalMonths
+        modelContext.insert(reminder)
+
+        if let rules = event.notificationRules {
+            for rule in rules {
+                let copy = NotificationRule(
+                    timing: rule.timing,
+                    message: rule.message,
+                    customDaysBefore: rule.customDaysBefore
+                )
+                copy.isEnabled = rule.isEnabled
+                copy.event = reminder
+                modelContext.insert(copy)
+            }
+        }
+
+        try? modelContext.save()
+
+        if let intervalMonths, intervalMonths > 0 {
+            Task {
+                await NotificationScheduler.shared.scheduleReminderNotification(for: reminder, context: modelContext)
+            }
+        }
+
+        completeAndDismiss()
     }
 
     // MARK: - Complete Button

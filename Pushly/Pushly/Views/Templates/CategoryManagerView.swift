@@ -9,7 +9,6 @@ struct CategoryManagerView: View {
     @State private var newName = ""
     @State private var selectedHex = CATEGORY_COLOR_PALETTE[0]
     @State private var categoryToDelete: Category?
-    @State private var isReordering = false
 
     var body: some View {
         NavigationStack {
@@ -20,7 +19,13 @@ struct CategoryManagerView: View {
                     }
                     .onMove(perform: moveCategories)
                 } header: {
-                    Text("カテゴリ一覧")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("カテゴリ一覧")
+                        Text("表示アイコンで表示を切り替え、長押しドラッグで並べ替えができます")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkFaint)
+                            .textCase(nil)
+                    }
                 }
 
                 Section("新規カテゴリ") {
@@ -34,21 +39,15 @@ struct CategoryManagerView: View {
                     .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            .environment(\.editMode, isReordering ? .constant(.active) : .constant(.inactive))
             .navigationTitle("カテゴリ管理")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        withAnimation { isReordering.toggle() }
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .font(.system(size: 13))
-                            .foregroundStyle(isReordering ? Palette.ink : Palette.inkSoft)
-                    }
-                }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("閉じる") { dismiss() }
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Palette.inkSoft)
+                    }
                 }
             }
             .alert("このカテゴリを削除しますか？", isPresented: deleteAlertBinding) {
@@ -94,10 +93,7 @@ struct CategoryManagerView: View {
             }
             .buttonStyle(.plain)
 
-            Text("\(usageCount(for: category))件")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSoft)
-        }
+}
         .swipeActions(edge: .trailing) {
             if usageCount(for: category) == 0 {
                 Button(role: .destructive) {
@@ -147,8 +143,6 @@ struct CategoryManagerView: View {
     }
 
     private func usageCount(for category: Category) -> Int {
-        let templateCount = category.templates?.count ?? 0
-        let eventCount = category.events?.count ?? 0
-        return templateCount + eventCount
+        category.events?.count ?? 0
     }
 }

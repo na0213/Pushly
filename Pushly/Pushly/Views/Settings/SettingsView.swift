@@ -10,6 +10,7 @@ struct SettingsView: View {
                     VStack(spacing: 16) {
                         premiumCard
                         appearanceSection
+                        dataSection
                         supportSection
                         aboutSection
                     }
@@ -80,6 +81,30 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Data
+
+    @State private var showCategoryManager = false
+
+    private var dataSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("データ管理")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Palette.inkFaint)
+                .textCase(.uppercase)
+                .padding(.leading, 4)
+
+            Button {
+                showCategoryManager = true
+            } label: {
+                settingsRow(icon: "folder", title: "カテゴリ管理", value: "")
+            }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $showCategoryManager) {
+                CategoryManagerView()
+            }
+        }
+    }
+
     // MARK: - Support
 
     private var supportSection: some View {
@@ -97,19 +122,19 @@ struct SettingsView: View {
 
                 Divider().padding(.leading, 48)
 
-                Link(destination: URL(string: "https://example.com/privacy")!) {
+                Link(destination: URL(string: "https://www.pushly-app.info/privacy")!) {
                     settingsRowContent(icon: "hand.raised", title: "プライバシーポリシー")
                 }
 
                 Divider().padding(.leading, 48)
 
-                Link(destination: URL(string: "https://example.com/terms")!) {
+                Link(destination: URL(string: "https://www.pushly-app.info/terms")!) {
                     settingsRowContent(icon: "doc.text", title: "利用規約")
                 }
 
                 Divider().padding(.leading, 48)
 
-                Link(destination: URL(string: "https://example.com/legal")!) {
+                Link(destination: URL(string: "https://www.pushly-app.info/legal")!) {
                     settingsRowContent(icon: "building.columns", title: "特定商取引法に基づく表記")
                 }
             }

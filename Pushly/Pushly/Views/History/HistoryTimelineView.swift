@@ -3,6 +3,7 @@ import SwiftData
 
 struct HistoryTimelineView: View {
     let selectedCategoryID: UUID?
+    var searchText: String = ""
 
     @Query(
         filter: #Predicate<Event> { $0.statusRaw == "completed" },
@@ -14,8 +15,18 @@ struct HistoryTimelineView: View {
     @State private var showPremiumPrompt = false
 
     private var filteredEvents: [Event] {
-        guard let selectedCategoryID else { return completedEvents }
-        return completedEvents.filter { $0.category?.id == selectedCategoryID }
+        var result = completedEvents
+        if let selectedCategoryID {
+            result = result.filter { $0.category?.id == selectedCategoryID }
+        }
+        if !searchText.isEmpty {
+            let query = searchText.lowercased()
+            result = result.filter {
+                $0.name.lowercased().contains(query)
+                || ($0.category?.name.lowercased().contains(query) ?? false)
+            }
+        }
+        return result
     }
 
     var body: some View {
@@ -26,24 +37,23 @@ struct HistoryTimelineView: View {
                 ScrollView {
                     LazyVStack(spacing: 12) {
                         ForEach(filteredEvents) { event in
-                            if let template = event.template {
-                                if PremiumStore.isUnlocked {
-                                    NavigationLink {
-                                        SeriesDetailView(template: template)
-                                    } label: {
-                                        HistoryItemView(event: event)
-                                    }
-                                    .buttonStyle(.plain)
-                                } else {
-                                    Button {
-                                        showPremiumPrompt = true
-                                    } label: {
-                                        HistoryItemView(event: event)
-                                    }
-                                    .buttonStyle(.plain)
+                            if PremiumStore.shared.isUnlocked {
+                                NavigationLink {
+                                    SeriesDetailView(
+                                        seriesName: event.name,
+                                        categoryID: event.category?.id
+                                    )
+                                } label: {
+                                    HistoryItemView(event: event)
                                 }
+                                .buttonStyle(.plain)
                             } else {
-                                HistoryItemView(event: event)
+                                Button {
+                                    showPremiumPrompt = true
+                                } label: {
+                                    HistoryItemView(event: event)
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -91,21 +101,9 @@ struct HistoryItemView: View {
                 .frame(width: 10, height: 10)
 
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Text(event.category?.name ?? "未分類")
-                        .font(.eyebrow)
-                        .foregroundStyle(Palette.inkSoft)
-
-                    if let followUpMonths = event.followUpMonths {
-                        Text("\(followUpMonths)ヶ月後")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Palette.ink)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(accentColor.opacity(0.16))
-                            .clipShape(Capsule())
-                    }
-                }
+                Text(event.category?.name ?? "未分類")
+                    .font(.eyebrow)
+                    .foregroundStyle(Palette.inkSoft)
 
                 Text(event.name)
                     .font(.system(size: 16, weight: .semibold, design: .rounded))
@@ -124,11 +122,9 @@ struct HistoryItemView: View {
 
             Spacer()
 
-            if event.template != nil {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.inkFaint)
-            }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.inkFaint)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)

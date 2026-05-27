@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 enum EventStatus: String, Codable {
-    case scheduled, completed
+    case scheduled, completed, reminder
 }
 
 @Model
@@ -15,23 +15,27 @@ final class Event {
     var amount: Decimal?
     var statusRaw: String = EventStatus.scheduled.rawValue
     var completedAt: Date?
-    var followUpMonths: Int?
-    var followUpFired: Bool = false
+    var notifyHour: Int = 9
+    var notifyMinute: Int = 0
     var pendingNotificationIDs: [String] = []
+    var reminderIntervalMonths: Int?
+    var lastCompletedDate: Date?
 
     var category: Category?
     var template: Template?
+
+    @Relationship(deleteRule: .cascade, inverse: \NotificationRule.event)
+    var notificationRules: [NotificationRule]?
 
     var status: EventStatus {
         get { EventStatus(rawValue: statusRaw) ?? .scheduled }
         set { statusRaw = newValue.rawValue }
     }
 
-    init(name: String, category: Category?, scheduledDate: Date, template: Template?) {
+    init(name: String, category: Category?, scheduledDate: Date) {
         self.id = UUID()
         self.name = name
         self.category = category
         self.scheduledDate = scheduledDate
-        self.template = template
     }
 }

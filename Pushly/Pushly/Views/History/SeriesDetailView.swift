@@ -6,16 +6,17 @@ struct SeriesDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
-    let template: Template
+    let seriesName: String
+    let categoryID: UUID?
 
     @Query(sort: \Event.scheduledDate, order: .reverse)
     private var allEvents: [Event]
 
-    @State private var showEventEditor = false
+    @State private var showEventCreator = false
     @State private var eventToDelete: Event?
 
     private var seriesEvents: [Event] {
-        allEvents.filter { $0.template?.id == template.id }
+        allEvents.filter { $0.name == seriesName && $0.category?.id == categoryID }
     }
 
     private var completedEvents: [Event] {
@@ -24,6 +25,18 @@ struct SeriesDetailView: View {
 
     private var scheduledEvents: [Event] {
         seriesEvents.filter { $0.status == .scheduled }
+    }
+
+    private var latestCompletedEvent: Event? {
+        completedEvents.sorted { $0.scheduledDate < $1.scheduledDate }.last
+    }
+
+    private var categoryHex: String {
+        seriesEvents.first?.category?.hexColor ?? "#888888"
+    }
+
+    private var categoryName: String {
+        seriesEvents.first?.category?.name ?? "未分類"
     }
 
     // MARK: - Stats
@@ -96,8 +109,10 @@ struct SeriesDetailView: View {
         }
         .navigationTitle("履歴詳細")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(isPresented: $showEventEditor) {
-            EventEditorView(template: template, suggestedDate: suggestedNextDate)
+        .navigationDestination(isPresented: $showEventCreator) {
+            if let source = latestCompletedEvent {
+                EventCreatorView(copyingFrom: source, suggestedDate: suggestedNextDate)
+            }
         }
         .alert("この履歴を削除しますか？", isPresented: deleteAlertBinding) {
             Button("削除", role: .destructive) { performDelete() }
@@ -121,15 +136,15 @@ struct SeriesDetailView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 6) {
                 Circle()
-                    .fill(categoryColor(from: template.category?.hexColor ?? "#888888"))
+                    .fill(categoryColor(from: categoryHex))
                     .frame(width: 8, height: 8)
-                Text(template.category?.name ?? "未分類")
+                Text(categoryName)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(Palette.inkSoft)
                     .textCase(.uppercase)
             }
 
-            Text(template.name)
+            Text(seriesName)
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .foregroundStyle(Palette.ink)
 
@@ -141,7 +156,7 @@ struct SeriesDetailView: View {
             ZStack {
                 Palette.surface
                 Circle()
-                    .fill(categoryColor(from: template.category?.hexColor ?? "#888888").opacity(0.08))
+                    .fill(categoryColor(from: categoryHex).opacity(0.08))
                     .frame(width: 200, height: 200)
                     .offset(x: 100, y: -40)
             }
@@ -151,8 +166,7 @@ struct SeriesDetailView: View {
     }
 
     private var statsGrid: some View {
-        let columns = hasAmounts ? 2 : 2
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 12) {
             statCell(value: "\(completedCount)", label: "累計回数")
 
             if let avg = averageIntervalMonths {
@@ -317,7 +331,7 @@ struct SeriesDetailView: View {
                 .textCase(.uppercase)
                 .padding(.bottom, 12)
 
-            let sorted = seriesEvents.sorted { $0.scheduledDate > $1.scheduledDate }
+            let sorted = completedEvents.sorted { ($0.completedAt ?? $0.scheduledDate) > ($1.completedAt ?? $1.scheduledDate) }
 
             ForEach(Array(sorted.enumerated()), id: \.element.id) { index, event in
                 timelineRow(event: event, isLast: index == sorted.count - 1)
@@ -334,7 +348,6 @@ struct SeriesDetailView: View {
         let isScheduled = event.status == .scheduled
 
         return HStack(alignment: .top, spacing: 12) {
-            // Dot + line
             VStack(spacing: 0) {
                 Circle()
                     .fill(isScheduled ? Palette.inkFaint : accentColor)
@@ -350,7 +363,6 @@ struct SeriesDetailView: View {
             }
             .frame(width: 10)
 
-            // Content
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(event.scheduledDate.formattedYMD())
@@ -400,9 +412,9 @@ struct SeriesDetailView: View {
 
     @ViewBuilder
     private var nextActionButton: some View {
-        if scheduledEvents.isEmpty && !template.isOneShot {
+        if scheduledEvents.isEmpty {
             Button {
-                showEventEditor = true
+                showEventCreator = true
             } label: {
                 Text("次回の予定を作成")
                     .font(.system(size: 16, weight: .semibold))
@@ -420,21 +432,9 @@ struct SeriesDetailView: View {
 
     private func performDelete() {
         guard let event = eventToDelete else { return }
-        let isOneShot = event.template?.isOneShot ?? false
-        let templateRef = event.template
-
         NotificationScheduler.shared.cancelNotifications(for: event)
         modelContext.delete(event)
         try? modelContext.save()
-
-        if isOneShot, let t = templateRef {
-            let remaining = allEvents.filter { $0.template?.id == t.id && $0.id != event.id }
-            if remaining.isEmpty {
-                modelContext.delete(t)
-                try? modelContext.save()
-            }
-        }
-
         eventToDelete = nil
     }
 }

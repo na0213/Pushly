@@ -2,13 +2,22 @@ import SwiftUI
 
 struct RootView: View {
     @State private var selectedTab: AppTab = .home
+    @State private var keyboardVisible = false
 
     var body: some View {
         currentView
             .safeAreaInset(edge: .bottom) {
-                AppTabBar(selectedTab: $selectedTab)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 8)
+                if !keyboardVisible {
+                    AppTabBar(selectedTab: $selectedTab)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 8)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                keyboardVisible = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                keyboardVisible = false
             }
     }
 
@@ -17,8 +26,8 @@ struct RootView: View {
         switch selectedTab {
         case .home:
             HomeView()
-        case .templates:
-            TemplatesView()
+        case .reminders:
+            ReminderListView()
         case .history:
             HistoryView()
         case .settings:
@@ -29,14 +38,14 @@ struct RootView: View {
 
 private enum AppTab: CaseIterable, Hashable {
     case home
-    case templates
+    case reminders
     case history
     case settings
 
     var title: String {
         switch self {
         case .home: "予定"
-        case .templates: "テンプレート"
+        case .reminders: "リマインド"
         case .history: "履歴"
         case .settings: "設定"
         }
@@ -45,8 +54,8 @@ private enum AppTab: CaseIterable, Hashable {
     var systemImage: String {
         switch self {
         case .home: "bell"
-        case .templates: "square.stack"
-        case .history: "archivebox"
+        case .reminders: "list.bullet.clipboard"
+        case .history: "clock.arrow.circlepath"
         case .settings: "gearshape"
         }
     }

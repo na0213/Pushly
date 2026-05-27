@@ -7,10 +7,10 @@ func seedDefaultCategoriesIfNeeded(context: ModelContext) {
     guard count == 0 else { return }
 
     let defaults: [(String, String)] = [
-        ("免許", "#6b8fb8"),
-        ("サブスク", "#8d7bc4"),
         ("健康", "#8aa66a"),
-        ("車", "#3d4047"),
+        ("サブスク", "#8d7bc4"),
+        ("予約", "#5fa0a8"),
+        ("支払い", "#6b8fb8"),
         ("その他", "#a0856e"),
     ]
 

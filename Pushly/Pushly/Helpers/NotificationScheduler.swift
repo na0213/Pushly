@@ -23,16 +23,9 @@ final class NotificationScheduler {
 
         cancelNotifications(for: event)
 
-        guard let template = event.template else {
+        guard let rules = event.notificationRules, !rules.isEmpty else {
             #if DEBUG
-            print("[Pushly] scheduleNotifications: event.template is nil for '\(event.name)'")
-            #endif
-            return
-        }
-
-        guard let rules = template.notificationRules, !rules.isEmpty else {
-            #if DEBUG
-            print("[Pushly] scheduleNotifications: no notificationRules for template '\(template.name)'")
+            print("[Pushly] scheduleNotifications: no notificationRules for '\(event.name)'")
             #endif
             return
         }
@@ -40,13 +33,13 @@ final class NotificationScheduler {
         let enabledRules = rules.filter(\.isEnabled)
 
         #if DEBUG
-        print("[Pushly] scheduleNotifications: '\(event.name)' has \(enabledRules.count) enabled rules, notifyTime=\(template.notifyHour):\(String(format: "%02d", template.notifyMinute))")
+        print("[Pushly] scheduleNotifications: '\(event.name)' has \(enabledRules.count) enabled rules, notifyTime=\(event.notifyHour):\(String(format: "%02d", event.notifyMinute))")
         #endif
 
         var ids: [String] = []
 
-        let hour = template.notifyHour
-        let minute = template.notifyMinute
+        let hour = event.notifyHour
+        let minute = event.notifyMinute
 
         for rule in enabledRules {
             let daysBefore = rule.timing.daysBefore(custom: rule.customDaysBefore)
@@ -93,6 +86,44 @@ final class NotificationScheduler {
         #endif
     }
 
+    // MARK: - Reminder Notification
+
+    func scheduleReminderNotification(for reminder: Event, context: ModelContext? = nil) async {
+        guard reminder.status == .reminder,
+              let intervalMonths = reminder.reminderIntervalMonths, intervalMonths > 0,
+              let lastCompleted = reminder.lastCompletedDate else { return }
+
+        if let context { try? context.save() }
+
+        let existingIDs = reminder.pendingNotificationIDs.filter { $0.hasPrefix("reminder-") }
+        if !existingIDs.isEmpty {
+            center.removePendingNotificationRequests(withIdentifiers: existingIDs)
+        }
+
+        guard let fireDate = Calendar.current.date(byAdding: .month, value: intervalMonths, to: lastCompleted) else { return }
+
+        let fireAt = fireTimeOnDate(fireDate, hour: reminder.notifyHour, minute: reminder.notifyMinute)
+        guard fireAt > .now else { return }
+
+        let id = "reminder-\(reminder.id)"
+        let content = UNMutableNotificationContent()
+        content.title = reminder.name
+        content.body = "前回から\(intervalMonths)ヶ月が経ちました"
+        content.sound = .default
+
+        let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fireAt)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+
+        do {
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+            reminder.pendingNotificationIDs.append(id)
+        } catch {
+            #if DEBUG
+            print("[Pushly] reminder notification schedule failed: \(error)")
+            #endif
+        }
+    }
+
     // MARK: - Cancel
 
     func cancelNotifications(for event: Event) {
@@ -101,37 +132,6 @@ final class NotificationScheduler {
             center.removePendingNotificationRequests(withIdentifiers: ids)
         }
         event.pendingNotificationIDs = []
-    }
-
-    // MARK: - Follow-up
-
-    func scheduleFollowUp(for event: Event, months: Int) async {
-        guard let fireDate = Calendar.current.date(byAdding: .month, value: months, to: event.scheduledDate) else {
-            return
-        }
-
-        let hour = event.template?.notifyHour ?? 9
-        let minute = event.template?.notifyMinute ?? 0
-        let fireAt = fireTimeOnDate(fireDate, hour: hour, minute: minute)
-        guard fireAt > .now else { return }
-
-        let id = "followup-\(event.id)"
-        let content = UNMutableNotificationContent()
-        content.title = event.name
-        content.body = "前回の\(event.name)から\(months)ヶ月たちました。予定をたてますか？"
-        content.sound = .default
-
-        let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fireAt)
-        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
-
-        do {
-            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
-            event.pendingNotificationIDs.append(id)
-        } catch {
-            #if DEBUG
-            print("[Pushly] Follow-up schedule failed: \(error)")
-            #endif
-        }
     }
 
     // MARK: - Pending Count

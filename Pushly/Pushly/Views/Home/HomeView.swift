@@ -13,10 +13,27 @@ struct HomeView: View {
     @State private var selectedCategoryID: UUID?
     @State private var showCreateSheet = false
     @State private var eventToDelete: Event?
+    @State private var searchText = ""
+    @State private var showSearch = false
+    @State private var showLimitAlert = false
+    @State private var showPremiumView = false
+
+    private static let freeEventLimit = 5
 
     private var filteredEvents: [Event] {
-        guard let id = selectedCategoryID else { return events }
-        return events.filter { $0.category?.id == id }
+        var result = events
+        if let id = selectedCategoryID {
+            result = result.filter { $0.category?.id == id }
+        }
+        if !searchText.isEmpty {
+            let query = searchText.lowercased()
+            result = result.filter {
+                $0.name.lowercased().contains(query)
+                || ($0.category?.name.lowercased().contains(query) ?? false)
+                || $0.memo.lowercased().contains(query)
+            }
+        }
+        return result
     }
 
     var body: some View {
@@ -42,7 +59,19 @@ struct HomeView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showCreateSheet) {
-                CreateMethodPickerView()
+                NavigationStack {
+                    EventCreatorView()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button { showCreateSheet = false } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Palette.inkSoft)
+                                }
+                            }
+                        }
+                }
+                .interactiveDismissDisabled()
             }
             .alert("この予定を削除しますか？", isPresented: deleteAlertBinding) {
                 Button("削除", role: .destructive) {
@@ -58,6 +87,26 @@ struct HomeView: View {
             } message: {
                 Text("通知も取り消されます。")
             }
+            .alert("予定の上限に達しました", isPresented: $showLimitAlert) {
+                Button("プレミアムを見る") { showPremiumView = true }
+                Button("閉じる", role: .cancel) {}
+            } message: {
+                Text("無料プランでは予定は\(Self.freeEventLimit)件までです。プレミアムにアップグレードすると無制限に登録できます。")
+            }
+            .sheet(isPresented: $showPremiumView) {
+                NavigationStack {
+                    PremiumView()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button { showPremiumView = false } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Palette.inkSoft)
+                                }
+                            }
+                        }
+                }
+            }
         }
     }
 
@@ -71,18 +120,56 @@ struct HomeView: View {
     // MARK: - Header
 
     private var headerActions: some View {
-        HStack(alignment: .center) {
-            Spacer()
+        VStack(spacing: 10) {
+            HStack(alignment: .center) {
+                Spacer()
 
-            Button {
-                showCreateSheet = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(Palette.ink)
-                    .clipShape(Circle())
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        showSearch.toggle()
+                        if !showSearch { searchText = "" }
+                    }
+                } label: {
+                    Image(systemName: showSearch ? "xmark" : "magnifyingglass")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Palette.inkSoft)
+                        .frame(width: 36, height: 36)
+                }
+
+                Button {
+                    if !PremiumStore.shared.isUnlocked && events.count >= Self.freeEventLimit {
+                        showLimitAlert = true
+                    } else {
+                        showCreateSheet = true
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 36, height: 36)
+                        .background(Palette.ink)
+                        .clipShape(Circle())
+                }
+            }
+
+            if showSearch {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Palette.inkFaint)
+                    TextField("予定名・カテゴリ・メモで検索", text: $searchText)
+                        .font(.system(size: 14))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Palette.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Palette.line, lineWidth: 1)
+                )
             }
         }
         .padding(.horizontal, 20)
@@ -180,6 +267,7 @@ struct EventCardView: View {
 
     private var daysLeft: Int { event.scheduledDate.daysFromNow }
     private var isToday: Bool { daysLeft == 0 }
+    private var isPast: Bool { daysLeft < 0 }
 
     private var accentColor: Color {
         categoryColor(from: event.category?.hexColor ?? "#888888")
@@ -196,9 +284,21 @@ struct EventCardView: View {
                     Text(event.name)
                         .font(.system(size: 16, weight: .semibold, design: .rounded))
                         .foregroundStyle(isToday ? .white : Palette.ink)
-                    Text(event.scheduledDate.formattedYMD())
-                        .font(.system(size: 12))
-                        .foregroundStyle(isToday ? .white.opacity(0.5) : Palette.inkSoft)
+                    HStack(spacing: 6) {
+                        Text(event.scheduledDate.formattedYMD())
+                            .font(.system(size: 12))
+                            .foregroundStyle(isToday ? .white.opacity(0.5) : Palette.inkSoft)
+
+                        if isPast {
+                            Text("経過")
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .foregroundStyle(accentColor)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(accentColor.opacity(0.12))
+                                .clipShape(Capsule())
+                        }
+                    }
                 }
             }
 
@@ -212,7 +312,7 @@ struct EventCardView: View {
                 Text("\(abs(daysLeft))")
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundStyle(isToday ? .white : Palette.ink)
-                Text(isToday ? "" : "days")
+                Text(isToday ? "" : isPast ? "days ago" : "days")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(Palette.inkFaint)
             }

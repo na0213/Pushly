@@ -20,11 +20,5 @@ final class Template {
     @Relationship(deleteRule: .cascade, inverse: \Event.template)
     var events: [Event]?
 
-    init(name: String, category: Category?, isOneShot: Bool = false) {
-        self.id = UUID()
-        self.name = name
-        self.createdAt = .now
-        self.category = category
-        self.isOneShot = isOneShot
-    }
+    init() {}
 }

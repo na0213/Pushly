@@ -3,6 +3,7 @@ import SwiftData
 
 struct HistoryGroupedView: View {
     let selectedCategoryID: UUID?
+    var searchText: String = ""
 
     @Query(
         filter: #Predicate<Event> { $0.statusRaw == "completed" },
@@ -12,16 +13,21 @@ struct HistoryGroupedView: View {
     private var completedEvents: [Event]
 
     private var groups: [EventGroup] {
-        var dict: [UUID: EventGroup] = [:]
+        var dict: [String: EventGroup] = [:]
+        let query = searchText.lowercased()
 
         for event in completedEvents {
-            guard let template = event.template else { continue }
-
             if let categoryID = selectedCategoryID, event.category?.id != categoryID {
                 continue
             }
 
-            let key = template.id
+            if !searchText.isEmpty {
+                let matchesName = event.name.lowercased().contains(query)
+                let matchesCategory = event.category?.name.lowercased().contains(query) ?? false
+                if !matchesName && !matchesCategory { continue }
+            }
+
+            let key = "\(event.name)|\(event.category?.id.uuidString ?? "none")"
             if var group = dict[key] {
                 group.events.append(event)
                 if let completed = event.completedAt, completed > group.latestDate {
@@ -30,7 +36,10 @@ struct HistoryGroupedView: View {
                 dict[key] = group
             } else {
                 dict[key] = EventGroup(
-                    template: template,
+                    name: event.name,
+                    categoryName: event.category?.name,
+                    categoryHex: event.category?.hexColor,
+                    categoryID: event.category?.id,
                     events: [event],
                     latestDate: event.completedAt ?? event.scheduledDate
                 )
@@ -49,10 +58,13 @@ struct HistoryGroupedView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 12) {
-                        ForEach(groups, id: \.template.id) { group in
-                            if PremiumStore.isUnlocked {
+                        ForEach(groups, id: \.key) { group in
+                            if PremiumStore.shared.isUnlocked {
                                 NavigationLink {
-                                    SeriesDetailView(template: group.template)
+                                    SeriesDetailView(
+                                        seriesName: group.name,
+                                        categoryID: group.categoryID
+                                    )
                                 } label: {
                                     GroupedCardView(group: group)
                                 }
@@ -95,10 +107,17 @@ struct HistoryGroupedView: View {
 
 // MARK: - EventGroup
 
-private struct EventGroup {
-    let template: Template
+struct EventGroup {
+    let name: String
+    let categoryName: String?
+    let categoryHex: String?
+    let categoryID: UUID?
     var events: [Event]
     var latestDate: Date
+
+    var key: String {
+        "\(name)|\(categoryID?.uuidString ?? "none")"
+    }
 }
 
 // MARK: - GroupedCardView
@@ -106,10 +125,8 @@ private struct EventGroup {
 private struct GroupedCardView: View {
     let group: EventGroup
 
-    private var template: Template { group.template }
-
     private var accentColor: Color {
-        categoryColor(from: template.category?.hexColor ?? "#888888")
+        categoryColor(from: group.categoryHex ?? "#888888")
     }
 
     private var totalAmount: Decimal {
@@ -122,36 +139,23 @@ private struct GroupedCardView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Upper: category + name
             HStack(alignment: .center, spacing: 12) {
                 RoundedRectangle(cornerRadius: 2, style: .continuous)
                     .fill(accentColor)
                     .frame(width: 3, height: 36)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(template.category?.name ?? "未分類")
+                    Text(group.categoryName ?? "未分類")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(Palette.inkFaint)
                         .textCase(.uppercase)
-                    Text(template.name)
+                    Text(group.name)
                         .font(.system(size: 16, weight: .semibold, design: .rounded))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                 }
 
                 Spacer()
-
-                if template.isOneShot {
-                    Text("ONE-SHOT")
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(Palette.inkFaint)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .stroke(Palette.inkFaint.opacity(0.4), lineWidth: 0.5)
-                        )
-                }
 
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12))
@@ -160,13 +164,11 @@ private struct GroupedCardView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
 
-            // Divider
             Rectangle()
                 .fill(Palette.line)
                 .frame(height: 1)
                 .padding(.horizontal, 16)
 
-            // Lower: stats
             HStack(spacing: 0) {
                 statItem(value: "\(group.events.count)", label: "回")
 

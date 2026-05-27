@@ -35,7 +35,7 @@ struct ThemePickerView: View {
 
     private func themeCard(_ theme: AppTheme) -> some View {
         let isSelected = themeStore.current == theme
-        let isPremiumLocked = theme.isPremiumOnly && !PremiumStore.isUnlocked
+        let isPremiumLocked = theme.isPremiumOnly && !PremiumStore.shared.isUnlocked
 
         return Button {
             if isPremiumLocked {

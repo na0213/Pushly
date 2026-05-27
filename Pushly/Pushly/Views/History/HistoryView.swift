@@ -6,6 +6,8 @@ struct HistoryView: View {
 
     @State private var currentMode: HistoryMode = .timeline
     @State private var selectedCategoryID: UUID?
+    @State private var searchText = ""
+    @State private var showSearch = false
 
     var body: some View {
         NavigationStack {
@@ -13,9 +15,45 @@ struct HistoryView: View {
                 AppBackground()
 
                 VStack(spacing: 0) {
-                    modeSwitcher
+                    HStack {
+                        modeSwitcher
+
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                showSearch.toggle()
+                                if !showSearch { searchText = "" }
+                            }
+                        } label: {
+                            Image(systemName: showSearch ? "xmark" : "magnifyingglass")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Palette.inkSoft)
+                                .frame(width: 36, height: 36)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 14)
+
+                    if showSearch {
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 14))
+                                .foregroundStyle(Palette.inkFaint)
+                            TextField("予定名・カテゴリで検索", text: $searchText)
+                                .font(.system(size: 14))
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(Palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .stroke(Palette.line, lineWidth: 1)
+                        )
                         .padding(.horizontal, 20)
-                        .padding(.top, 14)
+                        .padding(.top, 10)
+                    }
 
                     categoryFilter
                         .padding(.top, 14)
@@ -24,9 +62,9 @@ struct HistoryView: View {
                     Group {
                         switch currentMode {
                         case .timeline:
-                            HistoryTimelineView(selectedCategoryID: selectedCategoryID)
+                            HistoryTimelineView(selectedCategoryID: selectedCategoryID, searchText: searchText)
                         case .series:
-                            HistoryGroupedView(selectedCategoryID: selectedCategoryID)
+                            HistoryGroupedView(selectedCategoryID: selectedCategoryID, searchText: searchText)
                         }
                     }
                 }
