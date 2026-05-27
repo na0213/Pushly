@@ -12,12 +12,22 @@ import SwiftData
 struct PushlyApp: App {
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
-            Item.self,
+            Category.self,
+            Template.self,
+            NotificationRule.self,
+            Event.self,
         ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+        let modelConfiguration = ModelConfiguration(
+            schema: schema,
+            isStoredInMemoryOnly: false,
+            cloudKitDatabase: .private("iCloud.com.natomi.Pushly")
+        )
 
         do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
+            let container = try ModelContainer(for: schema, configurations: [modelConfiguration])
+            seedDefaultCategoriesIfNeeded(context: container.mainContext)
+            migrateTemplateRulesToEventsIfNeeded(context: container.mainContext)
+            return container
         } catch {
             fatalError("Could not create ModelContainer: \(error)")
         }
@@ -25,7 +35,13 @@ struct PushlyApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
+                .environment(ThemeStore.shared)
+                .task {
+                    _ = try? await NotificationScheduler.shared.requestAuthorization()
+                    await PremiumStore.shared.loadProduct()
+                    await PremiumStore.shared.checkEntitlement()
+                }
         }
         .modelContainer(sharedModelContainer)
     }
