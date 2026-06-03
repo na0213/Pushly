@@ -721,10 +721,14 @@ struct EventDetailView: View {
 
     // MARK: - v0.6 完了オプション (Phase 2)
 
-    /// 02 経過通知: 完了時刻 + 指定月数を発火日として設定し、通知をスケジュール、完了する。
+    /// 02 経過通知: 「完了日（記録される実施日）+ 指定月数」を発火日として設定し、完了する。
+    /// 基準は completeEvent() が記録する completedAt と同じ `min(予定日, 今日)`。
+    /// これにより「前回（=実施日）から○ヶ月」の文言と実際の発火日が一致する
+    /// （過去日を後から完了したケースでも、今日基準ではなく実施日基準で○ヶ月後になる）。
     private func completeWithElapsedNotification(intervalMonths: Int) {
         let cal = Calendar.current
-        guard let fireDate = cal.date(byAdding: .month, value: intervalMonths, to: .now) else {
+        let baseDate = min(event.scheduledDate, .now)
+        guard let fireDate = cal.date(byAdding: .month, value: intervalMonths, to: baseDate) else {
             completeAndDismiss()
             return
         }
@@ -764,6 +768,19 @@ struct EventDetailView: View {
         // 既に seriesID を持っていれば再利用。
         let seriesID = event.seriesID ?? UUID()
         event.seriesID = seriesID
+
+        // 同名・同カテゴリで seriesID 未設定の既存メンバー（過去の単発履歴など）も
+        // 同じ seriesID に取り込む。これをしないと「以前 単発で完了した同名予定」と
+        // 「今 定期登録した予定」が履歴で別シリーズに分裂する。
+        let categoryID = event.category?.id
+        if let all = try? modelContext.fetch(FetchDescriptor<Event>()) {
+            for member in all
+            where member.seriesID == nil
+                && member.name == event.name
+                && member.category?.id == categoryID {
+                member.seriesID = seriesID
+            }
+        }
 
         let template = Event(name: event.name, category: event.category, scheduledDate: nextDate)
         template.status = .recurring
