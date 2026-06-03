@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ThemePickerView: View {
     var themeStore = ThemeStore.shared
+    @State private var premiumStore = PremiumStore.shared
     @State private var showPremiumPrompt = false
 
     private let columns = [
@@ -31,11 +32,14 @@ struct ThemePickerView: View {
         } message: {
             Text("背景テーマの変更にはプレミアムプランが必要です。")
         }
+        .task {
+            await premiumStore.checkEntitlement()
+        }
     }
 
     private func themeCard(_ theme: AppTheme) -> some View {
         let isSelected = themeStore.current == theme
-        let isPremiumLocked = theme.isPremiumOnly && !PremiumStore.shared.isUnlocked
+        let isPremiumLocked = theme.isPremiumOnly && !premiumStore.isUnlocked
 
         return Button {
             if isPremiumLocked {

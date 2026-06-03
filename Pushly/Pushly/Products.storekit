@@ -4,19 +4,55 @@
   "version" : 3,
   "products" : [
     {
-      "displayPrice" : "2800",
+      "displayPrice" : "880",
       "familyShareable" : false,
       "internalID" : "1",
       "localizations" : [
         {
           "description" : "すべての機能を永久に解放します",
-          "displayName" : "Pushly Premium",
+          "displayName" : "Pushly Premium（買い切り）",
           "locale" : "ja"
         }
       ],
       "productID" : "com.natomi.pushly.premium",
-      "referenceName" : "Pushly Premium",
+      "referenceName" : "Pushly Premium Lifetime",
       "type" : "NonConsumable"
+    }
+  ],
+  "subscriptionGroups" : [
+    {
+      "id" : "21536000",
+      "localizations" : [
+        {
+          "description" : "Pushly Premium",
+          "displayName" : "Pushly Premium",
+          "locale" : "ja"
+        }
+      ],
+      "name" : "Pushly Premium",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "150",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "2",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "毎月自動更新でプレミアム機能を利用できます",
+              "displayName" : "Pushly Premium（月額）",
+              "locale" : "ja"
+            }
+          ],
+          "productID" : "com.natomi.pushly.premium.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Pushly Premium Monthly",
+          "subscriptionGroupID" : "21536000",
+          "type" : "RecurringSubscription"
+        }
+      ]
     }
   ],
   "settings" : {

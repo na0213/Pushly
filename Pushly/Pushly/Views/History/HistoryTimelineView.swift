@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct HistoryTimelineView: View {
+    @Environment(\.modelContext) private var modelContext
     let selectedCategoryID: UUID?
     var searchText: String = ""
 
@@ -12,7 +13,7 @@ struct HistoryTimelineView: View {
     )
     private var completedEvents: [Event]
 
-    @State private var showPremiumPrompt = false
+    @State private var eventToDelete: Event?
 
     private var filteredEvents: [Event] {
         var result = completedEvents
@@ -29,44 +30,102 @@ struct HistoryTimelineView: View {
         return result
     }
 
+    private struct MonthSection: Identifiable {
+        let id: Date
+        let title: String
+        let events: [Event]
+    }
+
+    private static let monthHeaderFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ja_JP")
+        f.dateFormat = "yyyy年M月"
+        return f
+    }()
+
+    /// 完了月ごとにグループ化し、新しい月が先頭になるよう並べる。
+    /// filteredEvents は completedAt の降順なので、各月内の並びもそのまま降順が保たれる。
+    private var monthlySections: [MonthSection] {
+        let calendar = Calendar.current
+        let groups = Dictionary(grouping: filteredEvents) { event -> Date in
+            let date = event.completedAt ?? event.scheduledDate
+            let comps = calendar.dateComponents([.year, .month], from: date)
+            return calendar.date(from: comps) ?? calendar.startOfDay(for: date)
+        }
+        return groups.keys.sorted(by: >).map { month in
+            MonthSection(
+                id: month,
+                title: Self.monthHeaderFormatter.string(from: month),
+                events: groups[month] ?? []
+            )
+        }
+    }
+
     var body: some View {
         Group {
             if filteredEvents.isEmpty {
                 emptyState
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        ForEach(filteredEvents) { event in
-                            if PremiumStore.shared.isUnlocked {
+                List {
+                    ForEach(monthlySections) { section in
+                        Section {
+                            ForEach(section.events) { event in
                                 NavigationLink {
-                                    SeriesDetailView(
-                                        seriesName: event.name,
-                                        categoryID: event.category?.id
-                                    )
+                                    EventDetailView(event: event)
                                 } label: {
                                     HistoryItemView(event: event)
                                 }
-                                .buttonStyle(.plain)
-                            } else {
-                                Button {
-                                    showPremiumPrompt = true
-                                } label: {
-                                    HistoryItemView(event: event)
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                                .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    Button(role: .destructive) {
+                                        eventToDelete = event
+                                    } label: {
+                                        Label("削除", systemImage: "trash")
+                                    }
                                 }
-                                .buttonStyle(.plain)
                             }
+                        } header: {
+                            Text(section.title)
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Palette.inkSoft)
+                                .textCase(nil)
+                                .listRowInsets(EdgeInsets(top: 16, leading: 20, bottom: 4, trailing: 20))
+                                .listRowBackground(Color.clear)
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 100)
+                    Color.clear
+                        .frame(height: 80)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
         }
-        .alert("プレミアム機能です", isPresented: $showPremiumPrompt) {
-            Button("OK", role: .cancel) {}
+        .alert("この履歴を削除しますか？", isPresented: deleteAlertBinding) {
+            Button("削除", role: .destructive) {
+                if let event = eventToDelete {
+                    modelContext.delete(event)
+                    try? modelContext.save()
+                    Task { await NotificationPlanner.rebuild(context: modelContext) }
+                }
+                eventToDelete = nil
+            }
+            Button("キャンセル", role: .cancel) {
+                eventToDelete = nil
+            }
         } message: {
-            Text("履歴の詳細表示にはプレミアムプランが必要です。")
+            Text("完全に削除されて復元できません。")
         }
+    }
+
+    private var deleteAlertBinding: Binding<Bool> {
+        Binding(
+            get: { eventToDelete != nil },
+            set: { if !$0 { eventToDelete = nil } }
+        )
     }
 
     private var emptyState: some View {
@@ -94,6 +153,14 @@ struct HistoryItemView: View {
         (event.completedAt ?? event.scheduledDate).formattedYMD()
     }
 
+    /// 経過通知の発火予定日 (未発火の場合のみ表示)
+    private var elapsedNotificationText: String? {
+        guard let fireDate = event.elapsedNotificationFireDate, fireDate > .now else {
+            return nil
+        }
+        return "次回通知: \(fireDate.formattedYMD())"
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             Circle()
@@ -118,6 +185,20 @@ struct HistoryItemView: View {
                 }
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.inkSoft)
+
+                if let elapsedNotificationText {
+                    HStack(spacing: 4) {
+                        Image(systemName: "bell.badge")
+                            .font(.system(size: 9, weight: .medium))
+                        Text(elapsedNotificationText)
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundStyle(accentColor)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(accentColor.opacity(0.10))
+                    .clipShape(Capsule())
+                }
             }
 
             Spacer()

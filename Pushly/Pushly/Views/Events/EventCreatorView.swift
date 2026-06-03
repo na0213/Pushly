@@ -1,11 +1,13 @@
 import SwiftUI
 import SwiftData
+import PhotosUI
 
 enum EventCreatorMode {
     case new
     case edit(Event)
     case copyFrom(Event)
-    case fromReminder(Event)
+    case recurringEdit(Event)  // v0.6: 定期予定 (.recurring) の編集
+    // .fromReminder は v0.6 で削除（ストック廃止に伴う）
 }
 
 struct EventCreatorView: View {
@@ -14,12 +16,13 @@ struct EventCreatorView: View {
     @Query(sort: \Category.sortOrder) private var categories: [Category]
     @Query(filter: #Predicate<Event> { $0.statusRaw == "scheduled" })
     private var scheduledEvents: [Event]
+    /// 同名チェック用：全予定（履歴・定期含む）
+    @Query private var allEvents: [Event]
 
     var onSaved: (() -> Void)?
 
     private let mode: EventCreatorMode
     private let editingEvent: Event?
-    private let reminderEvent: Event?
 
     @State private var name = ""
     @State private var selectedCategory: Category?
@@ -29,11 +32,36 @@ struct EventCreatorView: View {
     @State private var urlString = ""
     @State private var amountText = ""
     @State private var notifyTime: Date
+
+    // v0.6 定期予定編集用
+    @State private var cycleIntervalMonths: Int = 1
+    @State private var cycleAnchorDay: Int = 1
+    @State private var initialIntervalMonths: Int = 1
+    @State private var initialAnchorDay: Int = 1
+    @State private var showUnsetConfirmation = false
+    @State private var premiumStore = PremiumStore.shared
     @State private var showCategoryManager = false
     @State private var showValidationAlert = false
     @State private var validationMessage = ""
     @State private var showPremiumView = false
     @State private var showLimitAlert = false
+    @State private var showNotifyTimePicker = false
+    @FocusState private var isNameFocused: Bool
+    @State private var imageDatas: [Data] = []
+    @State private var selectedPhotos: [PhotosPickerItem] = []
+    @State private var showImageFullScreen = false
+    @State private var fullScreenIndex: Int = 0
+
+    private static let maxImages = 3
+
+    @ViewBuilder
+    private func requiredHeader(_ title: String) -> some View {
+        HStack(spacing: 4) {
+            Text(title)
+            Text("*")
+                .foregroundStyle(.red)
+        }
+    }
 
     private static let freeEventLimit = 5
 
@@ -49,7 +77,6 @@ struct EventCreatorView: View {
     init(onSaved: (() -> Void)? = nil) {
         self.mode = .new
         self.editingEvent = nil
-        self.reminderEvent = nil
         self.onSaved = onSaved
         _ruleStates = State(initialValue: defaultRuleStates())
         _scheduledDate = State(initialValue: .now)
@@ -61,7 +88,6 @@ struct EventCreatorView: View {
     init(event: Event, onSaved: (() -> Void)? = nil) {
         self.mode = .edit(event)
         self.editingEvent = event
-        self.reminderEvent = nil
         self.onSaved = onSaved
         _name = State(initialValue: event.name)
         _selectedCategory = State(initialValue: event.category)
@@ -76,6 +102,7 @@ struct EventCreatorView: View {
         }
         _amountText = State(initialValue: amtStr)
         _notifyTime = State(initialValue: Calendar.current.date(from: DateComponents(hour: event.notifyHour, minute: event.notifyMinute)) ?? Date())
+        _imageDatas = State(initialValue: event.allImages)
 
         _ruleStates = State(initialValue: Self.buildRuleStates(from: event.notificationRules, name: event.name))
     }
@@ -85,7 +112,6 @@ struct EventCreatorView: View {
     init(copyingFrom source: Event, suggestedDate: Date? = nil, onSaved: (() -> Void)? = nil) {
         self.mode = .copyFrom(source)
         self.editingEvent = nil
-        self.reminderEvent = nil
         self.onSaved = onSaved
         _name = State(initialValue: source.name)
         _selectedCategory = State(initialValue: source.category)
@@ -98,22 +124,39 @@ struct EventCreatorView: View {
         _ruleStates = State(initialValue: Self.buildRuleStates(from: source.notificationRules, name: source.name))
     }
 
-    // MARK: - From reminder (schedule a reminder event)
+    // MARK: - Recurring edit (v0.6)
 
-    init(reminder: Event, onSaved: (() -> Void)? = nil) {
-        self.mode = .fromReminder(reminder)
-        self.editingEvent = nil
-        self.reminderEvent = reminder
+    init(editingRecurring event: Event, onSaved: (() -> Void)? = nil) {
+        self.mode = .recurringEdit(event)
+        self.editingEvent = event
         self.onSaved = onSaved
-        _name = State(initialValue: reminder.name)
-        _selectedCategory = State(initialValue: reminder.category)
-        _scheduledDate = State(initialValue: .now)
-        _memo = State(initialValue: reminder.memo)
-        _urlString = State(initialValue: reminder.urlString)
-        _amountText = State(initialValue: "")
-        _notifyTime = State(initialValue: Calendar.current.date(from: DateComponents(hour: reminder.notifyHour, minute: reminder.notifyMinute)) ?? Date())
+        _name = State(initialValue: event.name)
+        _selectedCategory = State(initialValue: event.category)
+        _scheduledDate = State(initialValue: event.scheduledDate)
+        _memo = State(initialValue: event.memo)
+        _urlString = State(initialValue: event.urlString)
+        let amtStr: String
+        if let amount = event.amount, amount > 0 {
+            amtStr = "\(amount as NSDecimalNumber)"
+        } else {
+            amtStr = ""
+        }
+        _amountText = State(initialValue: amtStr)
+        _notifyTime = State(initialValue: Calendar.current.date(from: DateComponents(hour: event.notifyHour, minute: event.notifyMinute)) ?? Date())
+        _imageDatas = State(initialValue: event.allImages)
+        _ruleStates = State(initialValue: Self.buildRuleStates(from: event.notificationRules, name: event.name))
 
-        _ruleStates = State(initialValue: Self.buildRuleStates(from: reminder.notificationRules, name: reminder.name))
+        let interval = event.recurringIntervalMonths ?? 1
+        let anchor = event.recurringAnchorDay ?? Calendar.current.component(.day, from: event.scheduledDate)
+        _cycleIntervalMonths = State(initialValue: interval)
+        _cycleAnchorDay = State(initialValue: anchor)
+        _initialIntervalMonths = State(initialValue: interval)
+        _initialAnchorDay = State(initialValue: anchor)
+    }
+
+    private var isRecurringEdit: Bool {
+        if case .recurringEdit = mode { return true }
+        return false
     }
 
     private static func buildRuleStates(from rules: [NotificationRule]?, name: String) -> [NotificationTiming: RuleState] {
@@ -128,7 +171,7 @@ struct EventCreatorView: View {
                 let days = totalDays % 30
                 states[timing] = RuleState(isOn: true, message: msg, customDays: days, customMonths: months)
             } else {
-                states[timing] = RuleState(isOn: false, message: defaultNotificationMessage(for: timing, name: name), customDays: 3, customMonths: 0)
+                states[timing] = RuleState(isOn: false, message: defaultNotificationMessage(for: timing, name: name), customDays: 2, customMonths: 0)
             }
         }
         return states
@@ -139,19 +182,25 @@ struct EventCreatorView: View {
         return false
     }
 
-    private var isFromReminder: Bool {
-        if case .fromReminder = mode { return true }
-        return false
+    private var hasEnabledRule: Bool {
+        ruleStates.contains { timing, state in
+            state.isOn && !isPastTiming(timing, state: state)
+        }
     }
 
-    private var hasEnabledRule: Bool {
-        ruleStates.values.contains { $0.isOn }
+    /// すべての通知タイミングが過去（= 通知を1つも設定不可能）。
+    /// 過去日の予定を遡入力するときに発生する状態。
+    private var noNotificationCanFire: Bool {
+        NotificationTiming.allCases.allSatisfy { timing in
+            let state = ruleStates[timing] ?? RuleState(isOn: false, message: "", customDays: 2)
+            return isPastTiming(timing, state: state)
+        }
     }
 
     private var canSave: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty
         && selectedCategory != nil
-        && hasEnabledRule
+        && (hasEnabledRule || noNotificationCanFire)
     }
 
     private var navigationTitle: String {
@@ -159,7 +208,7 @@ struct EventCreatorView: View {
         case .new: "予定を作成"
         case .edit: "予定の編集"
         case .copyFrom: "次回の予定を作成"
-        case .fromReminder: "予定日を設定"
+        case .recurringEdit: "定期予定の編集"
         }
     }
 
@@ -175,21 +224,45 @@ struct EventCreatorView: View {
             }
             .listSectionSpacing(.compact)
 
-            Section("予定名") {
+            Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    TextField("例: 免許更新", text: $name)
+                    TextField("例: 歯医者の予約", text: $name)
+                        .focused($isNameFocused)
                     characterCounter(for: name, limit: CharacterLimit.name)
+
+                    if let nameCollisionMessage {
+                        HStack(alignment: .top, spacing: 6) {
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 11))
+                            Text(nameCollisionMessage)
+                                .font(.caption)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .foregroundStyle(Palette.inkSoft)
+                    }
                 }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    isNameFocused = true
+                }
+            } header: {
+                requiredHeader("予定名")
             }
 
-            Section("カテゴリ") {
+            Section {
                 categoryChips
+            } header: {
+                requiredHeader("カテゴリ")
             }
 
-            Section("予定日") {
-                DatePicker("予定日", selection: $scheduledDate, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .environment(\.locale, Locale(identifier: "ja_JP"))
+            if isRecurringEdit {
+                cycleSection
+            } else {
+                Section("予定日") {
+                    DatePicker("予定日", selection: $scheduledDate, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .environment(\.locale, Locale(identifier: "ja_JP"))
+                }
             }
 
             Section {
@@ -198,21 +271,40 @@ struct EventCreatorView: View {
                 }
             } header: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("通知タイミング")
-                    Text("通知内容もカスタマイズできます。")
-                        .font(.caption)
-                        .foregroundStyle(Palette.inkFaint)
-                        .textCase(nil)
+                    if noNotificationCanFire {
+                        // 過去日選択時は「通知タイミング」を必須扱いしない
+                        Text("通知タイミング")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Palette.inkSoft)
+                            .textCase(nil)
+                        Text("予定日が過去のため、通知は設定されません。そのまま保存できます。")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkFaint)
+                            .textCase(nil)
+                    } else {
+                        requiredHeader("通知タイミング")
+                        Text("通知内容もカスタマイズできます。1つ以上の通知を設定してください。")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkFaint)
+                            .textCase(nil)
+                    }
                 }
             }
 
             Section("通知時刻") {
-                DatePicker(
-                    "通知を届ける時刻",
-                    selection: $notifyTime,
-                    displayedComponents: .hourAndMinute
-                )
-                .datePickerStyle(.compact)
+                Button {
+                    isNameFocused = false
+                    showNotifyTimePicker = true
+                } label: {
+                    HStack {
+                        Text("通知を届ける時刻")
+                            .foregroundStyle(Palette.ink)
+                        Spacer()
+                        Text(notifyTime.formatted(date: .omitted, time: .shortened))
+                            .foregroundStyle(Palette.inkSoft)
+                    }
+                }
+                .buttonStyle(.plain)
             }
 
             Section("メモ") {
@@ -222,6 +314,8 @@ struct EventCreatorView: View {
                     characterCounter(for: memo, limit: CharacterLimit.memo)
                 }
             }
+
+            imageSection
 
             Section("URL") {
                 VStack(alignment: .leading, spacing: 6) {
@@ -264,6 +358,24 @@ struct EventCreatorView: View {
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
             }
 
+            if isRecurringEdit {
+                Section {
+                    Button(role: .destructive) {
+                        showUnsetConfirmation = true
+                    } label: {
+                        Text("定期を解除")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.red)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                } footer: {
+                    Text("次回予定 (\(nextOccurrencePreview.formattedYMD())) は通常の予定として残ります。それ以降の自動作成は停止します。")
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkFaint)
+                }
+            }
+
             Section {
                 Spacer().frame(height: 60)
             }
@@ -271,10 +383,19 @@ struct EventCreatorView: View {
         }
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
         .alert("入力内容を確認してください", isPresented: $showValidationAlert) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(validationMessage)
+        }
+        .alert("定期予定を解除しますか？", isPresented: $showUnsetConfirmation) {
+            Button("解除する", role: .destructive) {
+                Task { await unsetRecurring() }
+            }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("次回予定 (\(nextOccurrencePreview.formattedYMD())) は通常の予定として残ります。それ以降の自動作成は停止します。")
         }
         .alert("予定の上限に達しました", isPresented: $showLimitAlert) {
             Button("プレミアムを見る") { showPremiumView = true }
@@ -299,23 +420,67 @@ struct EventCreatorView: View {
         .sheet(isPresented: $showCategoryManager) {
             CategoryManagerView()
         }
-        .task(id: name) {
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
-            let currentName = name
-            for timing in NotificationTiming.allCases {
-                guard var state = ruleStates[timing] else { continue }
-                if timing == .custom { continue }
-                let isDefault = Self.isDefaultMessage(state.message, for: timing)
-                if isDefault {
-                    state.message = defaultNotificationMessage(for: timing, name: currentName)
-                    ruleStates[timing] = state
+        .sheet(isPresented: $showNotifyTimePicker) {
+            NavigationStack {
+                DatePicker(
+                    "通知を届ける時刻",
+                    selection: $notifyTime,
+                    displayedComponents: .hourAndMinute
+                )
+                .datePickerStyle(.wheel)
+                .labelsHidden()
+                .environment(\.locale, Locale(identifier: "ja_JP"))
+                .navigationTitle("通知時刻")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("完了") {
+                            showNotifyTimePicker = false
+                        }
+                    }
+                }
+            }
+            .presentationDetents([.height(300)])
+            .presentationDragIndicator(.visible)
+        }
+        .task {
+            await premiumStore.checkEntitlement()
+        }
+        .onChange(of: selectedPhotos) { _, newItems in
+            guard !newItems.isEmpty else { return }
+            Task {
+                var newImages: [Data] = []
+                for item in newItems {
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       let uiImage = UIImage(data: data),
+                       let compressed = ImageCompressor.compress(uiImage) {
+                        newImages.append(compressed)
+                    }
+                }
+                await MainActor.run {
+                    let space = Self.maxImages - imageDatas.count
+                    imageDatas.append(contentsOf: newImages.prefix(space))
+                    selectedPhotos = []
                 }
             }
         }
+        .onChange(of: name) { _, newName in
+            syncDefaultNotificationMessages(to: newName)
+        }
         .onChange(of: scheduledDate) { _, newDate in
+            let cal = Calendar.current
+            let daysUntilEvent = cal.dateComponents([.day], from: cal.startOfDay(for: .now), to: cal.startOfDay(for: newDate)).day ?? 0
             for timing in NotificationTiming.allCases {
                 guard var state = ruleStates[timing] else { continue }
+                // 予定日が今日・明日の場合、カスタムは当日・1日前と重複するので強制 OFF
+                if timing == .custom && daysUntilEvent < 2 {
+                    if state.isOn {
+                        state.isOn = false
+                        state.autoDisabled = false
+                        ruleStates[timing] = state
+                    }
+                    continue
+                }
                 let daysBefore = timing == .custom ? state.totalDaysBefore : timing.daysBefore(custom: nil)
                 guard let fireDate = Calendar.current.date(byAdding: .day, value: -daysBefore, to: newDate) else { continue }
                 let isPast = fireDate < Calendar.current.startOfDay(for: .now)
@@ -356,6 +521,18 @@ struct EventCreatorView: View {
         }
     }
 
+    private func syncDefaultNotificationMessages(to currentName: String) {
+        for timing in NotificationTiming.allCases where timing != .custom {
+            guard var state = ruleStates[timing],
+                  Self.isDefaultMessage(state.message, for: timing)
+            else {
+                continue
+            }
+            state.message = defaultNotificationMessage(for: timing, name: currentName)
+            ruleStates[timing] = state
+        }
+    }
+
     private func updateCustomTimingState() {
         guard var state = ruleStates[.custom] else { return }
         let daysBefore = state.totalDaysBefore
@@ -389,6 +566,124 @@ struct EventCreatorView: View {
             || message == "明日が予定日です"
             || message == "1週間後に予定があります"
             || message == "1ヶ月後に予定があります"
+    }
+
+    // MARK: - Image Section
+
+    @ViewBuilder
+    private var imageSection: some View {
+        Section {
+            if premiumStore.isUnlocked {
+                premiumImageContent
+            } else {
+                freeImageContent
+            }
+        } header: {
+            HStack(spacing: 6) {
+                Text("画像")
+                if !premiumStore.isUnlocked {
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Palette.premium)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var premiumImageContent: some View {
+        VStack(spacing: 12) {
+            if !imageDatas.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(Array(imageDatas.enumerated()), id: \.offset) { index, data in
+                            if let uiImage = UIImage(data: data) {
+                                ZStack(alignment: .topTrailing) {
+                                    Button {
+                                        fullScreenIndex = index
+                                        showImageFullScreen = true
+                                    } label: {
+                                        Image(uiImage: uiImage)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 120, height: 120)
+                                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        imageDatas.remove(at: index)
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.system(size: 22))
+                                            .foregroundStyle(.white, .black.opacity(0.6))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .padding(4)
+                                }
+                            }
+                        }
+                    }
+                }
+                .fullScreenCover(isPresented: $showImageFullScreen) {
+                    ImageGalleryFullScreenView(
+                        images: imageDatas.compactMap { UIImage(data: $0) },
+                        startIndex: fullScreenIndex
+                    ) {
+                        showImageFullScreen = false
+                    }
+                }
+            }
+
+            if imageDatas.count < Self.maxImages {
+                PhotosPicker(
+                    selection: $selectedPhotos,
+                    maxSelectionCount: Self.maxImages - imageDatas.count,
+                    matching: .images,
+                    photoLibrary: .shared()
+                ) {
+                    HStack {
+                        Image(systemName: "photo.badge.plus")
+                            .font(.system(size: 18))
+                            .foregroundStyle(Palette.inkSoft)
+                        Text(imageDatas.isEmpty ? "画像を追加（最大\(Self.maxImages)枚）" : "画像を追加（\(imageDatas.count)/\(Self.maxImages)）")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Palette.ink)
+                        Spacer()
+                    }
+                }
+            } else {
+                Text("画像は最大\(Self.maxImages)枚まで追加できます")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.inkFaint)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private var freeImageContent: some View {
+        Button {
+            showPremiumView = true
+        } label: {
+            HStack {
+                Image(systemName: "photo.badge.plus")
+                    .font(.system(size: 18))
+                    .foregroundStyle(Palette.inkFaint)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("画像を追加")
+                        .font(.system(size: 15))
+                        .foregroundStyle(Palette.inkFaint)
+                    Text("プレミアム機能")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Palette.premium)
+                }
+                Spacer()
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.inkFaint)
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Category Chips
@@ -442,37 +737,30 @@ struct EventCreatorView: View {
 
     private func timingRow(_ timing: NotificationTiming) -> some View {
         let binding = Binding(
-            get: { ruleStates[timing] ?? RuleState(isOn: false, message: "", customDays: 3) },
+            get: { ruleStates[timing] ?? RuleState(isOn: false, message: "", customDays: 2) },
             set: { ruleStates[timing] = $0 }
         )
         let past = isPastTiming(timing, state: binding.wrappedValue)
 
         let isCustom = timing == .custom
-        let showCustomEditor = isCustom && (binding.wrappedValue.isOn || binding.wrappedValue.autoDisabled)
+        let cal = Calendar.current
+        let daysUntilEvent = cal.dateComponents([.day], from: cal.startOfDay(for: .now), to: cal.startOfDay(for: scheduledDate)).day ?? 0
+        let customRedundant = isCustom && daysUntilEvent < 2
+        let showCustomEditor = isCustom && !customRedundant && (binding.wrappedValue.isOn || binding.wrappedValue.autoDisabled)
 
         return VStack(alignment: .leading, spacing: 8) {
             Toggle(timing.label, isOn: binding.isOn)
-                .disabled(isCustom ? false : past)
+                .disabled(isCustom ? customRedundant : past)
 
             if showCustomEditor {
-                HStack(spacing: 8) {
-                    Stepper(
-                        "\(binding.wrappedValue.customMonths)ヶ月",
-                        value: binding.customMonths,
-                        in: 0...24
-                    )
-                    .font(.subheadline)
-
-                    Stepper(
-                        "\(binding.wrappedValue.customDays)日前",
-                        value: binding.customDays,
-                        in: 0...29
-                    )
-                    .font(.subheadline)
-                }
+                customDatePicker(binding: binding)
             }
 
-            if past && (binding.wrappedValue.isOn || binding.wrappedValue.autoDisabled || !isCustom) {
+            if customRedundant {
+                Text("予定日が近いため、当日や1日前の通知をご利用ください")
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkFaint)
+            } else if past && (binding.wrappedValue.isOn || binding.wrappedValue.autoDisabled || !isCustom) {
                 Text("予定日に対して過去のため設定できません")
                     .font(.caption)
                     .foregroundStyle(Palette.inkFaint)
@@ -486,6 +774,60 @@ struct EventCreatorView: View {
 
                 characterCounter(for: binding.wrappedValue.message, limit: CharacterLimit.notificationMessage)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func customDatePicker(binding: Binding<RuleState>) -> some View {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: .now)
+        let scheduledDay = cal.startOfDay(for: scheduledDate)
+        // 当日（0日前）は「当日」トグルが担当するため、カスタムは予定日の前日までに制限する
+        let dayBeforeScheduled = cal.date(byAdding: .day, value: -1, to: scheduledDay) ?? scheduledDay
+        let lowerBound = min(today, dayBeforeScheduled)
+        let upperBound = max(today, dayBeforeScheduled)
+
+        let notificationDateBinding = Binding<Date>(
+            get: {
+                Calendar.current.date(
+                    byAdding: .day,
+                    value: -binding.wrappedValue.totalDaysBefore,
+                    to: scheduledDate
+                ) ?? scheduledDate
+            },
+            set: { newDate in
+                let cal = Calendar.current
+                let days = cal.dateComponents(
+                    [.day],
+                    from: cal.startOfDay(for: newDate),
+                    to: cal.startOfDay(for: scheduledDate)
+                ).day ?? 0
+                var state = binding.wrappedValue
+                let safeDays = max(0, days)
+                state.customMonths = safeDays / 30
+                state.customDays = safeDays % 30
+                binding.wrappedValue = state
+            }
+        )
+
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("通知日")
+                    .font(.subheadline)
+                Spacer()
+                DatePicker(
+                    "",
+                    selection: notificationDateBinding,
+                    in: lowerBound...upperBound,
+                    displayedComponents: .date
+                )
+                .labelsHidden()
+                .environment(\.locale, Locale(identifier: "ja_JP"))
+            }
+
+            Text("予定日の\(binding.wrappedValue.totalDaysBefore)日前")
+                .font(.caption)
+                .foregroundStyle(Palette.inkFaint)
         }
     }
 
@@ -518,7 +860,11 @@ struct EventCreatorView: View {
             errors.append("URLは http:// または https:// で始まる正しいURLを入力してください。")
         }
 
-        if ruleStates.values.contains(where: { $0.isOn && $0.message.count > CharacterLimit.notificationMessage }) {
+        if ruleStates.contains(where: { timing, state in
+            state.isOn
+                && !isPastTiming(timing, state: state)
+                && state.message.count > CharacterLimit.notificationMessage
+        }) {
             errors.append("通知メッセージは\(CharacterLimit.notificationMessage)文字以内にしてください。")
         }
 
@@ -572,36 +918,22 @@ struct EventCreatorView: View {
             event.amount = amount
             event.notifyHour = h
             event.notifyMinute = m
+            event.setImages(premiumStore.isUnlocked ? imageDatas : [])
 
             if let existing = event.notificationRules {
                 for rule in existing { modelContext.delete(rule) }
             }
             insertRules(for: event)
             try? modelContext.save()
-            await NotificationScheduler.shared.scheduleNotifications(for: event, context: modelContext)
-
-        case .fromReminder(let reminder):
-            NotificationScheduler.shared.cancelNotifications(for: reminder)
-            reminder.name = trimmed
-            reminder.category = category
-            reminder.scheduledDate = scheduledDate
-            reminder.memo = memo
-            reminder.urlString = trimmedURL
-            reminder.amount = amount
-            reminder.notifyHour = h
-            reminder.notifyMinute = m
-            reminder.status = .scheduled
-            reminder.reminderIntervalMonths = nil
-
-            if let existing = reminder.notificationRules {
-                for rule in existing { modelContext.delete(rule) }
-            }
-            insertRules(for: reminder)
-            try? modelContext.save()
-            await NotificationScheduler.shared.scheduleNotifications(for: reminder, context: modelContext)
 
         case .new, .copyFrom:
-            if !PremiumStore.shared.isUnlocked && scheduledEvents.count >= Self.freeEventLimit {
+            // .copyFrom は元の予定が完了扱いになるため、実質カウントは -1
+            let isCopyFrom: Bool = {
+                if case .copyFrom = mode { return true }
+                return false
+            }()
+            let effectiveCount = scheduledEvents.count - (isCopyFrom ? 1 : 0)
+            if !premiumStore.isUnlocked && effectiveCount >= Self.freeEventLimit {
                 showLimitAlert = true
                 return
             }
@@ -611,12 +943,249 @@ struct EventCreatorView: View {
             event.amount = amount
             event.notifyHour = h
             event.notifyMinute = m
+            event.setImages(premiumStore.isUnlocked ? imageDatas : [])
+            // 「次回の予定を作成」(.copyFrom) は元予定のシリーズを引き継ぐ（履歴を統一）。
+            if case .copyFrom(let source) = mode {
+                event.seriesID = source.seriesID
+            }
             modelContext.insert(event)
             insertRules(for: event)
             try? modelContext.save()
-            await NotificationScheduler.shared.scheduleNotifications(for: event, context: modelContext)
+
+        case .recurringEdit(let event):
+            // リネーム前にシリーズの同一性を確定させる。
+            // seriesID が未設定なら、旧名・同カテゴリの既存メンバー（履歴含む）を
+            // 同じ seriesID に取り込んでから名前を変更する → リネームしても履歴が分裂しない。
+            ensureSeriesID(for: event)
+
+            event.name = trimmed
+            event.category = category
+            event.memo = memo
+            event.urlString = trimmedURL
+            event.amount = amount
+            event.notifyHour = h
+            event.notifyMinute = m
+            event.recurringIntervalMonths = cycleIntervalMonths
+            event.recurringAnchorDay = cycleAnchorDay
+            event.setImages(premiumStore.isUnlocked ? imageDatas : [])
+
+            // リネームを同シリーズ全体に反映（過去履歴・次回予定も新しい名前に統一）。
+            if let seriesID = event.seriesID {
+                let all = (try? modelContext.fetch(FetchDescriptor<Event>())) ?? []
+                for member in all where member.seriesID == seriesID && member.name != trimmed {
+                    member.name = trimmed
+                }
+            }
+
+            // anchorDay または intervalMonths が変わったら scheduledDate を再計算
+            if cycleAnchorDay != initialAnchorDay || cycleIntervalMonths != initialIntervalMonths {
+                event.scheduledDate = nextOccurrencePreview
+            }
+
+            if let existing = event.notificationRules {
+                for rule in existing { modelContext.delete(rule) }
+            }
+            insertRules(for: event)
+            try? modelContext.save()
         }
 
+        WidgetDataWriter.updateSnapshot(context: modelContext)
+        await NotificationPlanner.rebuild(context: modelContext)
+        onSaved?()
+        dismiss()
+    }
+
+    // MARK: - v0.6 定期予定編集ヘルパー
+
+    /// 周期セクション（recurringEdit モード時に表示）
+    private var cycleSection: some View {
+        Section {
+            HStack(spacing: 8) {
+                Menu {
+                    Picker("", selection: $cycleIntervalMonths) {
+                        ForEach(1...12, id: \.self) { months in
+                            Text("\(months)").tag(months)
+                        }
+                    }
+                } label: {
+                    cyclePickerLabel(value: cycleIntervalMonths)
+                }
+                Text("ヶ月ごと")
+                    .foregroundStyle(Palette.ink)
+
+                Menu {
+                    Picker("", selection: $cycleAnchorDay) {
+                        ForEach(1...31, id: \.self) { day in
+                            Text("\(day)").tag(day)
+                        }
+                    }
+                } label: {
+                    cyclePickerLabel(value: cycleAnchorDay)
+                }
+                Text("日")
+                    .foregroundStyle(Palette.ink)
+
+                Spacer()
+            }
+            .padding(.vertical, 4)
+
+            HStack {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Palette.inkSoft)
+                Text("次回: \(nextOccurrencePreview.formattedYMD())")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Palette.inkSoft)
+            }
+            .padding(.vertical, 4)
+
+            // 周期だけ変更して次回予定が動かないケースだけ、適用タイミングを補足する。
+            // （「日」も変えた場合は次回自体が再計算されるため表示しない）
+            if showsCycleAppliesAfterNextNote {
+                Text("新しい周期は次回予定（\(nextOccurrencePreview.formattedYMD())）の後から適用されます。")
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkFaint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } header: {
+            requiredHeader("周期")
+        } footer: {
+            Text("月末日を超える日（例: 毎月31日）は、その月の月末日に自動調整されます")
+                .font(.caption)
+                .foregroundStyle(Palette.inkFaint)
+        }
+    }
+
+    @ViewBuilder
+    private func cyclePickerLabel(value: Int) -> some View {
+        HStack(spacing: 4) {
+            Text("\(value)")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Palette.ink)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Palette.inkSoft)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Palette.ink.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    /// 周期 + 発生日から「次回発生日」を算出（プレビューと保存時に使用）。
+    ///
+    /// 挙動:
+    /// - `anchorDay` が初期値から変わっていない場合 → 既存の `scheduledDate` を返す
+    ///   （= 一覧表示と一致する）
+    /// - `anchorDay` が変更された場合 → 今日以降で最初に該当する anchorDay の日付
+    ///   （月末日を超える日は月末日にフォールバック）
+    ///
+    /// `notifyTime` の時刻は反映する（時刻だけ変わるパターン用）。
+    /// 同名・同カテゴリの「これから動く」予定がある場合の非ブロッキング・ヒント文言。
+    /// 対象は予定一覧（scheduled）と定期予定（recurring）のみ。過去の履歴（completed）は対象外
+    /// （履歴にまとまるのは正常動作なので、新規作成を妨げない）。
+    /// 編集中の予定自身は除外。定期予定の一致を優先する。無ければ nil。
+    private var nameCollisionMessage: String? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let categoryID = selectedCategory?.id else { return nil }
+        let editingID = editingEvent?.id
+
+        func matches(_ event: Event) -> Bool {
+            event.id != editingID
+                && event.name == trimmed
+                && event.category?.id == categoryID
+        }
+
+        let suffix = "登録もできますが、履歴では同じ予定としてカウントされます。"
+
+        // 定期予定の一致を優先（より重要 = 二重生成の元になりうる）
+        if allEvents.contains(where: { $0.status == .recurring && matches($0) }) {
+            return "「\(trimmed)」は定期予定に登録済みです。\(suffix)"
+        }
+        if allEvents.contains(where: { $0.status == .scheduled && matches($0) }) {
+            return "「\(trimmed)」は予定一覧にすでにあります。\(suffix)"
+        }
+        return nil
+    }
+
+    /// 定期予定の seriesID を確定させ、現在の名前・カテゴリが一致する seriesID 未設定の
+    /// 既存メンバー（過去履歴・次回予定）を同じ seriesID に取り込む。
+    ///
+    /// 名前を変更する「前」に呼ぶこと。これにより：
+    /// - 初回リネーム時：旧名でまだ揃っている履歴を取り込んでから改名 → 分裂しない
+    /// - 既に分裂した既存データ：旧名に戻して保存 → 改名、の2手で履歴が再統一される
+    ///
+    /// event が既に seriesID を持っていても、同名の未設定メンバーは取り込む（復旧のため）。
+    private func ensureSeriesID(for event: Event) {
+        let resolvedID = event.seriesID ?? UUID()
+        let currentName = event.name
+        let currentCategoryID = event.category?.id
+
+        let all = (try? modelContext.fetch(FetchDescriptor<Event>())) ?? []
+        for member in all
+        where member.seriesID == nil
+            && member.name == currentName
+            && member.category?.id == currentCategoryID {
+            member.seriesID = resolvedID
+        }
+        event.seriesID = resolvedID
+    }
+
+    /// 「周期だけ変更して次回予定が動かない」状態か。
+    /// このときだけ「新しい周期は次回予定の後から適用」の補足を出す。
+    private var showsCycleAppliesAfterNextNote: Bool {
+        guard case .recurringEdit = mode else { return false }
+        return cycleIntervalMonths != initialIntervalMonths && cycleAnchorDay == initialAnchorDay
+    }
+
+    private var nextOccurrencePreview: Date {
+        let cal = Calendar.current
+        let timeComps = cal.dateComponents([.hour, .minute], from: notifyTime)
+        let hour = timeComps.hour ?? 9
+        let minute = timeComps.minute ?? 0
+
+        if cycleAnchorDay == initialAnchorDay {
+            // anchorDay 変更なし → 既存 scheduledDate を採用（時刻だけ最新の notifyTime に）
+            var dateComps = cal.dateComponents([.year, .month, .day], from: scheduledDate)
+            dateComps.hour = hour
+            dateComps.minute = minute
+            return cal.date(from: dateComps) ?? scheduledDate
+        }
+
+        // anchorDay 変更あり → 既存の次回予定の「年月」を保ったまま、日だけ差し替える
+        // （月末超は月末日にクランプ）。例: 次回 7/10 で日を 12 に変更 → 7/12。
+        // 結果が過去になる場合のみ、周期分だけ先送りして未来日にする。
+        let interval = max(1, cycleIntervalMonths)
+        let now = Date.now
+        var base = scheduledDate
+        for _ in 0..<240 {
+            var comps = cal.dateComponents([.year, .month], from: base)
+            let maxDay = cal.range(of: .day, in: .month, for: base)?.count ?? 31
+            comps.day = min(cycleAnchorDay, maxDay)
+            comps.hour = hour
+            comps.minute = minute
+            if let candidate = cal.date(from: comps), candidate > now {
+                return candidate
+            }
+            base = cal.date(byAdding: .month, value: interval, to: base) ?? base
+        }
+        return scheduledDate
+    }
+
+    /// 定期を解除: .recurring → .scheduled 化。次回予定はそのまま単発として残す。
+    private func unsetRecurring() async {
+        guard case .recurringEdit(let event) = mode else { return }
+
+        event.status = .scheduled
+        event.recurringIntervalMonths = nil
+        event.recurringAnchorDay = nil
+        event.recurringSourceID = nil
+        // scheduledDate はそのまま（次回予定として通常予定で残す）
+
+        try? modelContext.save()
+
+        WidgetDataWriter.updateSnapshot(context: modelContext)
+        await NotificationPlanner.rebuild(context: modelContext)
         onSaved?()
         dismiss()
     }
@@ -655,7 +1224,7 @@ func defaultRuleStates(name: String = "") -> [NotificationTiming: RuleState] {
     var states: [NotificationTiming: RuleState] = [:]
     for timing in NotificationTiming.allCases {
         let isOn = timing == .dayBefore || timing == .weekBefore
-        states[timing] = RuleState(isOn: isOn, message: defaultNotificationMessage(for: timing, name: name), customDays: 3)
+        states[timing] = RuleState(isOn: isOn, message: defaultNotificationMessage(for: timing, name: name), customDays: 2)
     }
     return states
 }

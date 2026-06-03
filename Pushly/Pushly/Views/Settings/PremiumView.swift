@@ -1,16 +1,19 @@
 import SwiftUI
 import StoreKit
+import SwiftData
 
 struct PremiumView: View {
     @Environment(\.dismiss) private var dismiss
-    private var store = PremiumStore.shared
+    @Environment(\.modelContext) private var modelContext
+    @State private var store = PremiumStore.shared
+    @State private var showManageSubscriptions = false
 
     private let features: [(icon: String, title: String, description: String)] = [
         ("bell.badge", "無制限の予定登録", "無料プランの5件制限を解除し、予定をいくつでも登録できます。"),
         ("paintpalette", "背景カラーテーマ", "5種類のカラーテーマで、アプリの雰囲気を自分好みにカスタマイズできます。"),
-        ("list.clipboard", "リマインド無制限", "繰り返し発生する予定をリマインドリストに無制限に保存できます。"),
+        ("photo", "画像を添付", "駐車券・診察券・チケットなど、予定ごとに画像を最大3枚まで保存できます。"),
         ("chart.line.uptrend.xyaxis", "履歴の詳細分析", "過去の予定を一覧で振り返り、累計回数・金額推移・平均間隔などを確認できます。"),
-        ("icloud", "iCloud バックアップ", "デバイスを買い替えても、データは自動的に復元されます。"),
+        ("sparkles", "今後随時追加予定", "プレミアム機能は今後もアップデートで追加されていきます。一度の購入で、新機能もすべて利用可能です。"),
     ]
 
     var body: some View {
@@ -21,15 +24,19 @@ struct PremiumView: View {
                 VStack(spacing: 24) {
                     hero
 
-                    if store.isUnlocked {
-                        purchasedBadge
-                    }
+                    statusBadge
 
                     featureList
 
+                    // 買い切り未所持のときだけ購入導線を出す。
                     if !store.isUnlocked {
                         purchaseSection
                         restoreButton
+                        disclosureText
+                        legalLinks
+                    } else if store.isSubscribed && !store.isLifetime {
+                        // 旧サブスク利用者向け：管理・解約導線のみ
+                        manageSubscriptionButton
                     }
                 }
                 .padding(.horizontal, 20)
@@ -40,9 +47,17 @@ struct PremiumView: View {
         .navigationTitle("プレミアム")
         .navigationBarTitleDisplayMode(.inline)
         .task {
+            store.clearError()
             await store.loadProduct()
             await store.checkEntitlement()
         }
+        .onDisappear {
+            store.clearError()
+        }
+        .onChange(of: store.isUnlocked) { _, _ in
+            WidgetDataWriter.updateSnapshot(context: modelContext)
+        }
+        .manageSubscriptionsSheet(isPresented: $showManageSubscriptions)
     }
 
     // MARK: - Hero
@@ -71,13 +86,22 @@ struct PremiumView: View {
         .padding(.vertical, 12)
     }
 
-    // MARK: - Purchased Badge
+    // MARK: - Status Badge
 
-    private var purchasedBadge: some View {
+    @ViewBuilder
+    private var statusBadge: some View {
+        if store.isLifetime {
+            badgeView(icon: "checkmark.seal.fill", text: "購入済み")
+        } else if store.isSubscribed {
+            badgeView(icon: "checkmark.seal.fill", text: "サブスクリプション利用中")
+        }
+    }
+
+    private func badgeView(icon: String, text: String) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "checkmark.seal.fill")
+            Image(systemName: icon)
                 .foregroundStyle(.green)
-            Text("プレミアム購入済み")
+            Text(text)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Palette.ink)
         }
@@ -85,6 +109,18 @@ struct PremiumView: View {
         .padding(.vertical, 12)
         .background(Color.green.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    // MARK: - Manage Subscription (旧サブスク利用者向け)
+
+    private var manageSubscriptionButton: some View {
+        Button {
+            showManageSubscriptions = true
+        } label: {
+            Text("サブスクリプションを管理")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Palette.inkSoft)
+        }
     }
 
     // MARK: - Features
@@ -129,17 +165,30 @@ struct PremiumView: View {
 
     private var purchaseSection: some View {
         VStack(spacing: 8) {
+            Text(store.lifetimeProduct?.displayPrice ?? "¥880")
+                .font(.system(size: 34, weight: .bold, design: .rounded))
+                .foregroundStyle(Palette.ink)
+
+            Text("買い切り・サブスクなし")
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.inkSoft)
+                .padding(.bottom, 4)
+
+            purchaseButton
+        }
+    }
+
+    private var purchaseButton: some View {
+        VStack(spacing: 8) {
             Button {
-                Task { await store.purchase() }
+                Task { await store.purchaseLifetime() }
             } label: {
                 Group {
                     if store.isPurchasing {
                         ProgressView()
                             .tint(.white)
-                    } else if let product = store.product {
-                        Text("\(product.displayPrice) で購入（買い切り）")
                     } else {
-                        Text("読み込み中...")
+                        Text("購入する")
                     }
                 }
                 .font(.system(size: 16, weight: .semibold))
@@ -155,11 +204,7 @@ struct PremiumView: View {
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            .disabled(store.product == nil || store.isPurchasing)
-
-            Text("一度の購入ですべての機能が永久に使えます")
-                .font(.system(size: 11))
-                .foregroundStyle(Palette.inkFaint)
+            .disabled(store.lifetimeProduct == nil || store.isPurchasing)
 
             if let error = store.errorMessage {
                 Text(error)
@@ -179,5 +224,36 @@ struct PremiumView: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(Palette.inkSoft)
         }
+    }
+
+    // MARK: - Disclosure
+
+    private var disclosureText: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("買い切りプランについて")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Palette.inkSoft)
+            Text("・一度の購入で、すべての機能を永久に使えます。")
+            Text("・月額・自動更新はありません。")
+            Text("・App Store の購入履歴から「購入を復元する」で復元できます。")
+        }
+        .font(.system(size: 11))
+        .foregroundStyle(Palette.inkSoft)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 8)
+    }
+
+    // MARK: - Legal Links
+
+    private var legalLinks: some View {
+        HStack(spacing: 16) {
+            Link("利用規約", destination: URL(string: "https://www.pushly-app.info/terms")!)
+            Text("・")
+                .foregroundStyle(Palette.inkFaint)
+            Link("プライバシーポリシー", destination: URL(string: "https://www.pushly-app.info/privacy")!)
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(Palette.inkSoft)
+        .padding(.top, 4)
     }
 }

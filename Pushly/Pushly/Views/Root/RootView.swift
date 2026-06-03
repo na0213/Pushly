@@ -1,8 +1,13 @@
 import SwiftUI
+import SwiftData
 
 struct RootView: View {
+    @Environment(\.modelContext) private var modelContext
     @State private var selectedTab: AppTab = .home
     @State private var keyboardVisible = false
+    @State private var notificationOpenedEvent: Event?
+
+    private let coordinator = NotificationCoordinator.shared
 
     var body: some View {
         currentView
@@ -19,6 +24,45 @@ struct RootView: View {
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                 keyboardVisible = false
             }
+            .onChange(of: coordinator.pendingEventID) { _, newID in
+                guard let id = newID else { return }
+                openEvent(id: id)
+            }
+            .sheet(item: $notificationOpenedEvent) { event in
+                NavigationStack {
+                    Group {
+                        if event.status == .recurring {
+                            // 定期予定テンプレートに通知から着地した場合は編集画面へ
+                            EventCreatorView(editingRecurring: event)
+                        } else {
+                            EventDetailView(event: event)
+                        }
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button {
+                                notificationOpenedEvent = nil
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Palette.inkSoft)
+                            }
+                        }
+                    }
+                }
+            }
+    }
+
+    /// 通知タップ起点で指定 ID のイベント詳細をモーダルで開く。
+    private func openEvent(id: UUID) {
+        let descriptor = FetchDescriptor<Event>(
+            predicate: #Predicate { $0.id == id }
+        )
+        if let event = try? modelContext.fetch(descriptor).first {
+            notificationOpenedEvent = event
+        }
+        // 1回開いたらクリア（次回のタップに備える）
+        coordinator.pendingEventID = nil
     }
 
     @ViewBuilder
@@ -26,8 +70,8 @@ struct RootView: View {
         switch selectedTab {
         case .home:
             HomeView()
-        case .reminders:
-            ReminderListView()
+        case .recurring:
+            RecurringListView()
         case .history:
             HistoryView()
         case .settings:
@@ -38,14 +82,14 @@ struct RootView: View {
 
 private enum AppTab: CaseIterable, Hashable {
     case home
-    case reminders
+    case recurring
     case history
     case settings
 
     var title: String {
         switch self {
         case .home: "予定"
-        case .reminders: "リマインド"
+        case .recurring: "定期予定"
         case .history: "履歴"
         case .settings: "設定"
         }
@@ -54,7 +98,7 @@ private enum AppTab: CaseIterable, Hashable {
     var systemImage: String {
         switch self {
         case .home: "bell"
-        case .reminders: "list.bullet.clipboard"
+        case .recurring: "arrow.triangle.2.circlepath"
         case .history: "clock.arrow.circlepath"
         case .settings: "gearshape"
         }

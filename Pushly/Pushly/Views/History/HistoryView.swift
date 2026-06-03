@@ -106,15 +106,15 @@ struct HistoryView: View {
 
     private var categoryFilter: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                filterChip(label: "すべて", dotColor: nil, isActive: selectedCategoryID == nil) {
+            HStack(spacing: 20) {
+                filterChip(label: "すべて", accentColor: Palette.ink, isActive: selectedCategoryID == nil) {
                     selectedCategoryID = nil
                 }
 
                 ForEach(categories.filter { !$0.isHidden }) { category in
                     filterChip(
                         label: category.name,
-                        dotColor: categoryColor(from: category.hexColor),
+                        accentColor: categoryColor(from: category.hexColor),
                         isActive: selectedCategoryID == category.id
                     ) {
                         selectedCategoryID = category.id
@@ -125,25 +125,23 @@ struct HistoryView: View {
         }
     }
 
-    private func filterChip(label: String, dotColor: Color?, isActive: Bool, action: @escaping () -> Void) -> some View {
+    private func filterChip(label: String, accentColor: Color, isActive: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                if let dotColor {
-                    Circle()
-                        .fill(dotColor)
-                        .frame(width: 8, height: 8)
-                }
-
+            VStack(spacing: 6) {
                 Text(label)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 14, weight: isActive ? .semibold : .medium))
+                    .foregroundStyle(isActive ? Palette.ink : Palette.inkSoft)
+
+                Rectangle()
+                    .fill(isActive ? accentColor : Color.clear)
+                    .frame(height: 2)
+                    .clipShape(Capsule())
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .foregroundStyle(isActive ? .white : Palette.ink)
-            .background(isActive ? Palette.ink : Palette.surface.opacity(0.8))
-            .clipShape(Capsule())
+            .padding(.top, 2)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .animation(.easeInOut(duration: 0.18), value: isActive)
     }
 }
 

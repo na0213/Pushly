@@ -1,6 +1,15 @@
 import SwiftUI
+import SwiftData
 
 struct SettingsView: View {
+    @Environment(\.modelContext) private var modelContext
+    @State private var showFirstDeleteAlert = false
+    @State private var showSecondDeleteAlert = false
+    @State private var showDeleteCompletedAlert = false
+    #if DEBUG
+    @State private var premiumStore = PremiumStore.shared
+    #endif
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -13,6 +22,10 @@ struct SettingsView: View {
                         dataSection
                         supportSection
                         aboutSection
+                        dangerSection
+                        #if DEBUG
+                        debugSection
+                        #endif
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 14)
@@ -20,6 +33,28 @@ struct SettingsView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
+            .alert("すべてのデータを削除しますか？", isPresented: $showFirstDeleteAlert) {
+                Button("続行", role: .destructive) {
+                    showSecondDeleteAlert = true
+                }
+                Button("キャンセル", role: .cancel) {}
+            } message: {
+                Text("予定・ストック・カテゴリ・画像などすべてのデータが削除されます。この操作は取り消せません。")
+            }
+            .alert("最終確認", isPresented: $showSecondDeleteAlert) {
+                Button("完全に削除", role: .destructive) {
+                    DataEraser.eraseAllData(context: modelContext)
+                    showDeleteCompletedAlert = true
+                }
+                Button("キャンセル", role: .cancel) {}
+            } message: {
+                Text("iCloud に保存されているデータも削除されます。同じ Apple ID の他の端末からも消えます。")
+            }
+            .alert("削除しました", isPresented: $showDeleteCompletedAlert) {
+                Button("閉じる", role: .cancel) {}
+            } message: {
+                Text("すべてのデータを削除しました。iCloud への同期が完了するまで数秒〜1分かかることがあります。")
+            }
         }
     }
 
@@ -72,13 +107,72 @@ struct SettingsView: View {
                 .textCase(.uppercase)
                 .padding(.leading, 4)
 
-            NavigationLink {
-                ThemePickerView()
-            } label: {
-                settingsRow(icon: "paintpalette", title: "背景テーマ", value: ThemeStore.shared.current.displayName)
+            VStack(spacing: 0) {
+                NavigationLink {
+                    ThemePickerView()
+                } label: {
+                    settingsRowContentWithValue(
+                        icon: "paintpalette",
+                        title: "背景テーマ",
+                        value: ThemeStore.shared.current.displayName
+                    )
+                }
+                .buttonStyle(.plain)
+
+                Divider().padding(.leading, 48)
+
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "square.grid.2x2")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Palette.inkSoft)
+                        .frame(width: 28)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("ウィジェット")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Palette.ink)
+                        Text("ホーム画面のウィジェットを長押し →「ウィジェットを編集」で、背景を「テーマに追従」または「白（ミニマル）」に切り替えられます。")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Palette.inkSoft)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
             }
-            .buttonStyle(.plain)
+            .background(Palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
         }
+    }
+
+    /// カード内行（タイトル + 値 + 矢印、背景なし版）
+    private func settingsRowContentWithValue(icon: String, title: String, value: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 16))
+                .foregroundStyle(Palette.inkSoft)
+                .frame(width: 28)
+
+            Text(title)
+                .font(.system(size: 15))
+                .foregroundStyle(Palette.ink)
+
+            Spacer()
+
+            Text(value)
+                .font(.system(size: 14))
+                .foregroundStyle(Palette.inkSoft)
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.inkFaint)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .contentShape(Rectangle())
     }
 
     // MARK: - Data
@@ -93,12 +187,58 @@ struct SettingsView: View {
                 .textCase(.uppercase)
                 .padding(.leading, 4)
 
-            Button {
-                showCategoryManager = true
-            } label: {
-                settingsRow(icon: "folder", title: "カテゴリ管理", value: "")
+            VStack(spacing: 0) {
+                Button {
+                    showCategoryManager = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "folder")
+                            .font(.system(size: 16))
+                            .foregroundStyle(Palette.inkSoft)
+                            .frame(width: 28)
+
+                        Text("カテゴリ管理")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Palette.ink)
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Palette.inkFaint)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Divider().padding(.leading, 48)
+
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "icloud")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Palette.inkSoft)
+                        .frame(width: 28)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("iCloud バックアップ")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Palette.ink)
+                        Text("データは iCloud に自動でバックアップされ、同じ Apple ID の端末間で同期されます。")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Palette.inkSoft)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
             }
-            .buttonStyle(.plain)
+            .background(Palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
             .sheet(isPresented: $showCategoryManager) {
                 CategoryManagerView()
             }
@@ -116,7 +256,7 @@ struct SettingsView: View {
                 .padding(.leading, 4)
 
             VStack(spacing: 0) {
-                Link(destination: URL(string: "mailto:natsumikan0213@gmail.com?subject=Pushly%20お問い合わせ")!) {
+                Link(destination: URL(string: "https://forms.gle/XTbUb7naELHbpYJ87")!) {
                     settingsRowContent(icon: "envelope", title: "お問い合わせ")
                 }
 
@@ -130,12 +270,6 @@ struct SettingsView: View {
 
                 Link(destination: URL(string: "https://www.pushly-app.info/terms")!) {
                     settingsRowContent(icon: "doc.text", title: "利用規約")
-                }
-
-                Divider().padding(.leading, 48)
-
-                Link(destination: URL(string: "https://www.pushly-app.info/legal")!) {
-                    settingsRowContent(icon: "building.columns", title: "特定商取引法に基づく表記")
                 }
             }
             .background(Palette.surface)
@@ -178,6 +312,96 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Danger Zone
+
+    private var dangerSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("データ操作")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Palette.inkFaint)
+                .textCase(.uppercase)
+                .padding(.leading, 4)
+
+            Button {
+                showFirstDeleteAlert = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.red)
+                        .frame(width: 28)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("すべてのデータを削除")
+                            .font(.system(size: 15))
+                            .foregroundStyle(.red)
+                        Text("予定・ストック・カテゴリ・画像をすべて削除します。")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Palette.inkSoft)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer()
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Palette.inkFaint)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .background(Palette.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - Debug (Debug ビルド限定 / 本番には含まれない)
+
+    #if DEBUG
+    private var debugSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("開発用（DEBUGのみ）")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Palette.inkFaint)
+                .textCase(.uppercase)
+                .padding(.leading, 4)
+
+            HStack(spacing: 12) {
+                Image(systemName: "lock.open.trianglebadge.exclamationmark")
+                    .font(.system(size: 16))
+                    .foregroundStyle(Palette.inkSoft)
+                    .frame(width: 28)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("未購入状態をシミュレート")
+                        .font(.system(size: 15))
+                        .foregroundStyle(Palette.ink)
+                    Text("ONで購入前の見え方を確認できます。この機能は本番ビルドには含まれません。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Palette.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer()
+
+                Toggle("", isOn: Binding(
+                    get: { premiumStore.debugSimulateUnpurchased },
+                    set: { premiumStore.debugSimulateUnpurchased = $0 }
+                ))
+                .labelsHidden()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .background(Palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
+        }
+    }
+    #endif
+
     // MARK: - Helpers
 
     private func settingsRow(icon: String, title: String, value: String) -> some View {
@@ -206,6 +430,7 @@ struct SettingsView: View {
         .background(Palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
+        .contentShape(Rectangle())
     }
 
     private func settingsRowContent(icon: String, title: String) -> some View {

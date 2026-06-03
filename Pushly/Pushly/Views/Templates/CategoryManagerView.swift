@@ -21,7 +21,7 @@ struct CategoryManagerView: View {
                 } header: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("カテゴリ一覧")
-                        Text("表示アイコンで表示を切り替え、長押しドラッグで並べ替えができます")
+                        Text("表示アイコンで表示を切り替え、長押しドラッグで並べ替えができます。使用中のカテゴリは削除できません。")
                             .font(.caption)
                             .foregroundStyle(Palette.inkFaint)
                             .textCase(nil)
@@ -54,6 +54,7 @@ struct CategoryManagerView: View {
                 Button("削除", role: .destructive) {
                     if let cat = categoryToDelete {
                         modelContext.delete(cat)
+                        try? modelContext.save()
                     }
                     categoryToDelete = nil
                 }
@@ -61,7 +62,7 @@ struct CategoryManagerView: View {
                     categoryToDelete = nil
                 }
             } message: {
-                Text("カテゴリを使用しているテンプレートや予定のカテゴリは未設定になります。")
+                Text("このカテゴリを使用している予定のカテゴリは未設定になります。完全に削除されて復元できません。")
             }
         }
     }
@@ -86,6 +87,7 @@ struct CategoryManagerView: View {
 
             Button {
                 withAnimation { category.isHidden.toggle() }
+                try? modelContext.save()
             } label: {
                 Image(systemName: category.isHidden ? "eye.slash" : "eye")
                     .font(.system(size: 14))
@@ -93,14 +95,20 @@ struct CategoryManagerView: View {
             }
             .buttonStyle(.plain)
 
-}
-        .swipeActions(edge: .trailing) {
             if usageCount(for: category) == 0 {
-                Button(role: .destructive) {
+                Button {
                     categoryToDelete = category
                 } label: {
-                    Label("削除", systemImage: "trash")
+                    Image(systemName: "trash")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.red.opacity(0.8))
                 }
+                .buttonStyle(.plain)
+            } else {
+                // 使用中のカテゴリはスペース確保のためにダミーを表示（または非表示）
+                Image(systemName: "trash")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Palette.inkFaint.opacity(0.25))
             }
         }
     }
@@ -130,6 +138,7 @@ struct CategoryManagerView: View {
         let maxSort = categories.map(\.sortOrder).max() ?? -1
         let category = Category(name: trimmed, hexColor: selectedHex, sortOrder: maxSort + 1)
         modelContext.insert(category)
+        try? modelContext.save()
         newName = ""
         selectedHex = CATEGORY_COLOR_PALETTE[0]
     }
@@ -140,6 +149,7 @@ struct CategoryManagerView: View {
         for (i, cat) in ordered.enumerated() {
             cat.sortOrder = i
         }
+        try? modelContext.save()
     }
 
     private func usageCount(for category: Category) -> Int {

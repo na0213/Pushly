@@ -6,6 +6,7 @@ struct SeriesDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
+    let seriesID: UUID?
     let seriesName: String
     let categoryID: UUID?
 
@@ -13,10 +14,15 @@ struct SeriesDetailView: View {
     private var allEvents: [Event]
 
     @State private var showEventCreator = false
-    @State private var eventToDelete: Event?
+    @State private var showSeriesDeleteAlert = false
 
     private var seriesEvents: [Event] {
-        allEvents.filter { $0.name == seriesName && $0.category?.id == categoryID }
+        // seriesID があれば安定したIDで同一性を判定（リネームしても揃う）。
+        // 無い単発予定は従来どおり名前＋カテゴリでフィルタ。
+        if let seriesID {
+            return allEvents.filter { $0.seriesID == seriesID }
+        }
+        return allEvents.filter { $0.name == seriesName && $0.category?.id == categoryID }
     }
 
     private var completedEvents: [Event] {
@@ -25,6 +31,16 @@ struct SeriesDetailView: View {
 
     private var scheduledEvents: [Event] {
         seriesEvents.filter { $0.status == .scheduled }
+    }
+
+    /// アクティブな定期予定（同シリーズ）
+    private var recurringSeriesEvents: [Event] {
+        seriesEvents.filter { $0.status == .recurring }
+    }
+
+    /// 次回予定（または定期予定）が動いている = 新規作成ボタンを抑制すべき状態
+    private var hasActiveUpcoming: Bool {
+        !scheduledEvents.isEmpty || !recurringSeriesEvents.isEmpty
     }
 
     private var latestCompletedEvent: Event? {
@@ -95,39 +111,46 @@ struct SeriesDetailView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     heroCard
-                    predictionCard
                     if hasAmounts && eventsWithAmount.count >= 2 {
                         amountChart
                     }
                     timeline
                     nextActionButton
+                    deleteSeriesButton
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
                 .padding(.bottom, 100)
             }
         }
-        .navigationTitle("履歴詳細")
+        .navigationTitle("予定別の記録")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(isPresented: $showEventCreator) {
+        .sheet(isPresented: $showEventCreator) {
             if let source = latestCompletedEvent {
-                EventCreatorView(copyingFrom: source, suggestedDate: suggestedNextDate)
+                NavigationStack {
+                    EventCreatorView(copyingFrom: source, suggestedDate: suggestedNextDate)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button { showEventCreator = false } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Palette.inkSoft)
+                                }
+                            }
+                        }
+                }
+                .interactiveDismissDisabled()
             }
         }
-        .alert("この履歴を削除しますか？", isPresented: deleteAlertBinding) {
-            Button("削除", role: .destructive) { performDelete() }
-            Button("キャンセル", role: .cancel) { eventToDelete = nil }
+        .alert("この履歴を削除しますか？", isPresented: $showSeriesDeleteAlert) {
+            Button("完全に削除", role: .destructive) { performSeriesDelete() }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("「\(seriesName)」のすべての履歴（\(completedCount)件）を削除します。完全に削除されて復元できません。")
         }
         .onChange(of: seriesEvents.count) { _, newCount in
             if newCount == 0 { dismiss() }
         }
-    }
-
-    private var deleteAlertBinding: Binding<Bool> {
-        Binding(
-            get: { eventToDelete != nil },
-            set: { if !$0 { eventToDelete = nil } }
-        )
     }
 
     // MARK: - 1. Hero Card
@@ -365,7 +388,7 @@ struct SeriesDetailView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(event.scheduledDate.formattedYMD())
+                    Text((isScheduled ? event.scheduledDate : (event.completedAt ?? event.scheduledDate)).formattedYMD())
                         .font(.system(size: 14, weight: .semibold, design: .rounded))
                         .foregroundStyle(Palette.ink)
 
@@ -394,17 +417,22 @@ struct SeriesDetailView: View {
                         .foregroundStyle(Palette.inkSoft)
                         .lineLimit(2)
                 }
-            }
-            .padding(.bottom, isLast ? 0 : 16)
-        }
-        .contextMenu {
-            if event.status == .completed {
-                Button(role: .destructive) {
-                    eventToDelete = event
-                } label: {
-                    Label("削除", systemImage: "trash")
+
+                if let fireDate = event.elapsedNotificationFireDate, fireDate > .now {
+                    HStack(spacing: 4) {
+                        Image(systemName: "bell.badge")
+                            .font(.system(size: 9, weight: .medium))
+                        Text("次回通知: \(fireDate.formattedYMD())")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundStyle(accentColor)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(accentColor.opacity(0.10))
+                    .clipShape(Capsule())
                 }
             }
+            .padding(.bottom, isLast ? 0 : 16)
         }
     }
 
@@ -412,7 +440,11 @@ struct SeriesDetailView: View {
 
     @ViewBuilder
     private var nextActionButton: some View {
-        if scheduledEvents.isEmpty {
+        if let recurring = recurringSeriesEvents.first {
+            // 定期スケジュールが有効なら、新規作成の代わりに案内カードを表示
+            activeRecurringInfoCard(nextDate: recurring.scheduledDate)
+                .padding(.top, 8)
+        } else if scheduledEvents.isEmpty {
             Button {
                 showEventCreator = true
             } label: {
@@ -428,14 +460,63 @@ struct SeriesDetailView: View {
         }
     }
 
-    // MARK: - 6. Delete
+    private func activeRecurringInfoCard(nextDate: Date) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 18))
+                .foregroundStyle(Palette.inkSoft)
+                .frame(width: 28)
 
-    private func performDelete() {
-        guard let event = eventToDelete else { return }
-        NotificationScheduler.shared.cancelNotifications(for: event)
-        modelContext.delete(event)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("定期スケジュール有効")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Palette.inkFaint)
+                    .textCase(.uppercase)
+                Text("次回: \(nextDate.formattedYMD())")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Palette.ink)
+                Text("自動的に次回予定が作成されます")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Palette.inkSoft)
+            }
+
+            Spacer()
+        }
+        .padding(16)
+        .background(Palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    // MARK: - 6. Delete Series Button
+
+    private var deleteSeriesButton: some View {
+        Button {
+            showSeriesDeleteAlert = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "trash")
+                    .font(.system(size: 14))
+                Text("この履歴を完全に削除")
+                    .font(.system(size: 14, weight: .medium))
+            }
+            .foregroundStyle(.red)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(.red.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 8)
+    }
+
+    // MARK: - 7. Delete
+
+    private func performSeriesDelete() {
+        for event in seriesEvents {
+            modelContext.delete(event)
+        }
         try? modelContext.save()
-        eventToDelete = nil
+        Task { await NotificationPlanner.rebuild(context: modelContext) }
     }
 }
 

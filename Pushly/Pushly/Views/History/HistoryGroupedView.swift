@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct HistoryGroupedView: View {
+    @Environment(\.modelContext) private var modelContext
     let selectedCategoryID: UUID?
     var searchText: String = ""
 
@@ -11,6 +12,9 @@ struct HistoryGroupedView: View {
         order: .reverse
     )
     private var completedEvents: [Event]
+
+    @State private var groupToDelete: EventGroup?
+    @State private var premiumStore = PremiumStore.shared
 
     private var groups: [EventGroup] {
         var dict: [String: EventGroup] = [:]
@@ -27,21 +31,27 @@ struct HistoryGroupedView: View {
                 if !matchesName && !matchesCategory { continue }
             }
 
-            let key = "\(event.name)|\(event.category?.id.uuidString ?? "none")"
+            // seriesID があればそれで同一性を判定（リネームしても分裂しない）。
+            // 無い単発予定は従来どおり「名前＋カテゴリ」でグループ化。
+            let key = event.seriesID?.uuidString ?? "\(event.name)|\(event.category?.id.uuidString ?? "none")"
+            let eventDate = event.completedAt ?? event.scheduledDate
             if var group = dict[key] {
                 group.events.append(event)
-                if let completed = event.completedAt, completed > group.latestDate {
-                    group.latestDate = completed
+                if eventDate > group.latestDate {
+                    group.latestDate = eventDate
+                    // 表示名は最新サイクルの名前を採用（リネーム後は新名で表示）
+                    group.name = event.name
                 }
                 dict[key] = group
             } else {
                 dict[key] = EventGroup(
+                    seriesID: event.seriesID,
                     name: event.name,
                     categoryName: event.category?.name,
                     categoryHex: event.category?.hexColor,
                     categoryID: event.category?.id,
                     events: [event],
-                    latestDate: event.completedAt ?? event.scheduledDate
+                    latestDate: eventDate
                 )
             }
         }
@@ -56,19 +66,19 @@ struct HistoryGroupedView: View {
             if groups.isEmpty {
                 emptyState
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        ForEach(groups, id: \.key) { group in
-                            if PremiumStore.shared.isUnlocked {
+                List {
+                    ForEach(groups, id: \.key) { group in
+                        Group {
+                            if premiumStore.isUnlocked {
                                 NavigationLink {
                                     SeriesDetailView(
+                                        seriesID: group.seriesID,
                                         seriesName: group.name,
                                         categoryID: group.categoryID
                                     )
                                 } label: {
                                     GroupedCardView(group: group)
                                 }
-                                .buttonStyle(.plain)
                             } else {
                                 Button {
                                     showPremiumPrompt = true
@@ -78,10 +88,24 @@ struct HistoryGroupedView: View {
                                 .buttonStyle(.plain)
                             }
                         }
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                groupToDelete = group
+                            } label: {
+                                Label("削除", systemImage: "trash")
+                            }
+                        }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 100)
+                    Color.clear
+                        .frame(height: 80)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
         }
         .alert("プレミアム機能です", isPresented: $showPremiumPrompt) {
@@ -89,6 +113,39 @@ struct HistoryGroupedView: View {
         } message: {
             Text("履歴の詳細表示にはプレミアムプランが必要です。")
         }
+        .task {
+            await premiumStore.checkEntitlement()
+        }
+        .alert("この履歴を削除しますか？", isPresented: deleteAlertBinding) {
+            Button("完全に削除", role: .destructive) {
+                if let group = groupToDelete {
+                    performDelete(group: group)
+                }
+                groupToDelete = nil
+            }
+            Button("キャンセル", role: .cancel) {
+                groupToDelete = nil
+            }
+        } message: {
+            if let group = groupToDelete {
+                Text("「\(group.name)」のすべての履歴（\(group.events.count)件）を削除します。完全に削除されて復元できません。")
+            }
+        }
+    }
+
+    private var deleteAlertBinding: Binding<Bool> {
+        Binding(
+            get: { groupToDelete != nil },
+            set: { if !$0 { groupToDelete = nil } }
+        )
+    }
+
+    private func performDelete(group: EventGroup) {
+        for event in group.events {
+            modelContext.delete(event)
+        }
+        try? modelContext.save()
+        Task { await NotificationPlanner.rebuild(context: modelContext) }
     }
 
     private var emptyState: some View {
@@ -108,7 +165,8 @@ struct HistoryGroupedView: View {
 // MARK: - EventGroup
 
 struct EventGroup {
-    let name: String
+    let seriesID: UUID?
+    var name: String
     let categoryName: String?
     let categoryHex: String?
     let categoryID: UUID?
@@ -116,7 +174,7 @@ struct EventGroup {
     var latestDate: Date
 
     var key: String {
-        "\(name)|\(categoryID?.uuidString ?? "none")"
+        seriesID?.uuidString ?? "\(name)|\(categoryID?.uuidString ?? "none")"
     }
 }
 

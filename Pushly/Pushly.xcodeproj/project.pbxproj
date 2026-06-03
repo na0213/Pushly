@@ -6,7 +6,20 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		1345609C2FC6E7300047D672 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1345609B2FC6E7300047D672 /* WidgetKit.framework */; };
+		1345609E2FC6E7300047D672 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1345609D2FC6E7300047D672 /* SwiftUI.framework */; };
+		134560A92FC6E7330047D672 /* PushlyWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 134560992FC6E7300047D672 /* PushlyWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
+		134560A72FC6E7330047D672 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 135653652FBCABEA00C280F6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 134560982FC6E7300047D672;
+			remoteInfo = PushlyWidgetExtension;
+		};
 		1356537D2FBCABEC00C280F6 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 135653652FBCABEA00C280F6 /* Project object */;
@@ -23,7 +36,25 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		134560AE2FC6E7330047D672 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				134560A92FC6E7330047D672 /* PushlyWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		134560992FC6E7300047D672 /* PushlyWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PushlyWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		1345609B2FC6E7300047D672 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		1345609D2FC6E7300047D672 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		134560AF2FC6E8210047D672 /* PushlyWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PushlyWidgetExtension.entitlements; sourceTree = "<group>"; };
 		1356536D2FBCABEA00C280F6 /* Pushly.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pushly.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1356537C2FBCABEC00C280F6 /* PushlyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PushlyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		135653862FBCABEC00C280F6 /* PushlyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PushlyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -37,13 +68,36 @@
 			);
 			target = 1356536C2FBCABEA00C280F6 /* Pushly */;
 		};
+		134560AD2FC6E7330047D672 /* Exceptions for "PushlyWidget" folder in "PushlyWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 134560982FC6E7300047D672 /* PushlyWidgetExtension */;
+		};
+		134560B52FC6EB0A0047D672 /* Exceptions for "Pushly" folder in "PushlyWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Helpers/WidgetSharedData.swift,
+			);
+			target = 134560982FC6E7300047D672 /* PushlyWidgetExtension */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		1345609F2FC6E7300047D672 /* PushlyWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				134560AD2FC6E7330047D672 /* Exceptions for "PushlyWidget" folder in "PushlyWidgetExtension" target */,
+			);
+			path = PushlyWidget;
+			sourceTree = "<group>";
+		};
 		1356536F2FBCABEA00C280F6 /* Pushly */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				1345603F2FC608C00047D672 /* Exceptions for "Pushly" folder in "Pushly" target */,
+				134560B52FC6EB0A0047D672 /* Exceptions for "Pushly" folder in "PushlyWidgetExtension" target */,
 			);
 			path = Pushly;
 			sourceTree = "<group>";
@@ -61,6 +115,15 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		134560962FC6E7300047D672 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1345609E2FC6E7300047D672 /* SwiftUI.framework in Frameworks */,
+				1345609C2FC6E7300047D672 /* WidgetKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		1356536A2FBCABEA00C280F6 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -85,12 +148,24 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		1345609A2FC6E7300047D672 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				1345609B2FC6E7300047D672 /* WidgetKit.framework */,
+				1345609D2FC6E7300047D672 /* SwiftUI.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		135653642FBCABEA00C280F6 = {
 			isa = PBXGroup;
 			children = (
+				134560AF2FC6E8210047D672 /* PushlyWidgetExtension.entitlements */,
 				1356536F2FBCABEA00C280F6 /* Pushly */,
 				1356537F2FBCABEC00C280F6 /* PushlyTests */,
 				135653892FBCABEC00C280F6 /* PushlyUITests */,
+				1345609F2FC6E7300047D672 /* PushlyWidget */,
+				1345609A2FC6E7300047D672 /* Frameworks */,
 				1356536E2FBCABEA00C280F6 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -101,6 +176,7 @@
 				1356536D2FBCABEA00C280F6 /* Pushly.app */,
 				1356537C2FBCABEC00C280F6 /* PushlyTests.xctest */,
 				135653862FBCABEC00C280F6 /* PushlyUITests.xctest */,
+				134560992FC6E7300047D672 /* PushlyWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -108,6 +184,28 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		134560982FC6E7300047D672 /* PushlyWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 134560AA2FC6E7330047D672 /* Build configuration list for PBXNativeTarget "PushlyWidgetExtension" */;
+			buildPhases = (
+				134560952FC6E7300047D672 /* Sources */,
+				134560962FC6E7300047D672 /* Frameworks */,
+				134560972FC6E7300047D672 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				1345609F2FC6E7300047D672 /* PushlyWidget */,
+			);
+			name = PushlyWidgetExtension;
+			packageProductDependencies = (
+			);
+			productName = PushlyWidgetExtension;
+			productReference = 134560992FC6E7300047D672 /* PushlyWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		1356536C2FBCABEA00C280F6 /* Pushly */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 135653902FBCABEC00C280F6 /* Build configuration list for PBXNativeTarget "Pushly" */;
@@ -115,10 +213,12 @@
 				135653692FBCABEA00C280F6 /* Sources */,
 				1356536A2FBCABEA00C280F6 /* Frameworks */,
 				1356536B2FBCABEA00C280F6 /* Resources */,
+				134560AE2FC6E7330047D672 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				134560A82FC6E7330047D672 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				1356536F2FBCABEA00C280F6 /* Pushly */,
@@ -186,6 +286,9 @@
 				LastSwiftUpdateCheck = 2640;
 				LastUpgradeCheck = 2640;
 				TargetAttributes = {
+					134560982FC6E7300047D672 = {
+						CreatedOnToolsVersion = 26.4;
+					};
 					1356536C2FBCABEA00C280F6 = {
 						CreatedOnToolsVersion = 26.4;
 					};
@@ -216,11 +319,19 @@
 				1356536C2FBCABEA00C280F6 /* Pushly */,
 				1356537B2FBCABEC00C280F6 /* PushlyTests */,
 				135653852FBCABEC00C280F6 /* PushlyUITests */,
+				134560982FC6E7300047D672 /* PushlyWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		134560972FC6E7300047D672 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		1356536B2FBCABEA00C280F6 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -245,6 +356,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		134560952FC6E7300047D672 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		135653692FBCABEA00C280F6 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -269,6 +387,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		134560A82FC6E7330047D672 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 134560982FC6E7300047D672 /* PushlyWidgetExtension */;
+			targetProxy = 134560A72FC6E7330047D672 /* PBXContainerItemProxy */;
+		};
 		1356537E2FBCABEC00C280F6 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 1356536C2FBCABEA00C280F6 /* Pushly */;
@@ -282,6 +405,68 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		134560AB2FC6E7330047D672 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = PushlyWidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 20;
+				DEVELOPMENT_TEAM = T95Y8VCZ2A;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PushlyWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = PushlyWidget;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.natomi.Pushly.PushlyWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		134560AC2FC6E7330047D672 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = PushlyWidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 20;
+				DEVELOPMENT_TEAM = T95Y8VCZ2A;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PushlyWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = PushlyWidget;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.natomi.Pushly.PushlyWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		1356538E2FBCABEC00C280F6 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -410,7 +595,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Pushly/Pushly.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 20;
 				DEVELOPMENT_TEAM = T95Y8VCZ2A;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -429,12 +614,16 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.natomi.Pushly;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
@@ -445,7 +634,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Pushly/Pushly.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 20;
 				DEVELOPMENT_TEAM = T95Y8VCZ2A;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -464,12 +653,16 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.natomi.Pushly;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -560,6 +753,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		134560AA2FC6E7330047D672 /* Build configuration list for PBXNativeTarget "PushlyWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				134560AB2FC6E7330047D672 /* Debug */,
+				134560AC2FC6E7330047D672 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		135653682FBCABEA00C280F6 /* Build configuration list for PBXProject "Pushly" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
