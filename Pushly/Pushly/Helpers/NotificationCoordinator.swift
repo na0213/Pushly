@@ -9,6 +9,11 @@ import Observation
 /// - RootView がこの値を監視し、該当イベントの詳細をモーダルで開く
 ///
 /// 通知の `userInfo` に `eventID` が含まれていれば、種類によらず開く（経過通知/通常通知）。
+///
+/// 重要: デリゲートは **完了ハンドラ版**で実装する。
+/// async 版で実装すると、メソッドがバックグラウンド(cooperative)スレッドで完了し、
+/// それを await していた UIKit 側の後続処理（スナップショット/状態復元）が
+/// メインスレッド外で走ってアサーション失敗→クラッシュする事象があったため。
 @MainActor
 @Observable
 final class NotificationCoordinator: NSObject, UNUserNotificationCenterDelegate {
@@ -21,25 +26,32 @@ final class NotificationCoordinator: NSObject, UNUserNotificationCenterDelegate 
         super.init()
     }
 
-    /// フォアグラウンドでも通知を表示
+    /// フォアグラウンドでも通知を表示（完了ハンドラ版）
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        return [.banner, .sound, .badge]
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound, .badge])
     }
 
-    /// 通知タップ時の処理
+    /// 通知タップ時の処理（完了ハンドラ版）
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let userInfo = response.notification.request.content.userInfo
-        guard let eventIDString = userInfo["eventID"] as? String,
-              let eventID = UUID(uuidString: eventIDString) else { return }
+        let eventID = (userInfo["eventID"] as? String).flatMap { UUID(uuidString: $0) }
 
-        await MainActor.run {
-            self.pendingEventID = eventID
+        // eventID の反映は必ずメインアクターで行う。
+        if let eventID {
+            Task { @MainActor in
+                self.pendingEventID = eventID
+            }
         }
+
+        // システムへは即座に完了通知（メインスレッドの継続に巻き込まれないよう同期的に呼ぶ）。
+        completionHandler()
     }
 }
