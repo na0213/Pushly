@@ -17,5 +17,7 @@ build/
 
 # Documents & assets (managed outside repo)
 *.docx
-app-icon.png
+# ルート直下の素材用 app-icon.png のみ無視（先頭スラッシュで固定）。
+# アセットカタログ内 (AppIcon.appiconset/app-icon.png) は追跡対象にする。
+/app-icon.png
 prompt.md
