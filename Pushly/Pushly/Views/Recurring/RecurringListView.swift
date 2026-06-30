@@ -21,7 +21,7 @@ struct RecurringListView: View {
                 if recurringEvents.isEmpty {
                     EmptyStateView(
                         title: "定期予定はありません",
-                        message: "予定の作成画面で「定期予定にする」をONにすると、\n指定した周期で自動的に次回予定が作成され続けます。\n既存の予定も、詳細画面から定期予定にできます。"
+                        message: "予定の作成画面で「定期予定にする」をONにすると、指定した周期で自動的に次回予定が作成され続けます。\n既存の予定も、詳細画面から定期予定にできます。"
                     )
                 } else {
                     VStack(spacing: 0) {

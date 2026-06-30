@@ -308,13 +308,21 @@ struct EventCreatorView: View {
 
             if isCopyFrom {
                 // 「次回の予定を作成」は同じ予定名で次を作る機能に絞り、予定名は編集不可。
+                // 入力欄と誤認しないよう、グレー表示＋ロックアイコンで「変更不可」を明示する。
                 Section {
-                    Text(name)
-                        .foregroundStyle(Palette.ink)
+                    HStack(spacing: 8) {
+                        Text(name)
+                            .foregroundStyle(Palette.inkSoft)
+                        Spacer()
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Palette.inkFaint)
+                    }
+                    .listRowBackground(Palette.ink.opacity(0.04))
                 } header: {
                     Text("予定名")
                 } footer: {
-                    Text("同じ予定名で次回を作成します。名前を変えたいときは、ホームの＋から新規作成してください。")
+                    Text("別の予定名にしたい場合は新規作成してください。")
                         .font(.caption)
                         .foregroundStyle(Palette.inkFaint)
                 }
@@ -490,7 +498,8 @@ struct EventCreatorView: View {
             }
             .listRowBackground(Color.clear)
         }
-        .navigationTitle(navigationTitle)
+        // タイトルはフォーム内の大見出しで表示するため、ナビバー側は空にして重複を避ける。
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .alert("入力内容を確認してください", isPresented: $showValidationAlert) {

@@ -247,10 +247,10 @@ struct EmptyStateView: View {
                     Text(message)
                         .font(.system(size: 14))
                         .foregroundStyle(Palette.inkSoft)
-                        .multilineTextAlignment(.center)
+                        .multilineTextAlignment(.leading)
                         .lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity)   // 文字数によらず一定幅
+                        .frame(maxWidth: .infinity, alignment: .leading)   // 文字数によらず一定幅・左揃え
                         .padding(.vertical, 14)
                         .padding(.horizontal, 20)
                         .background(Palette.surface)
