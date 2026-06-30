@@ -63,6 +63,30 @@ struct WidgetEventSnapshot: Codable, Hashable {
     let categoryHexColor: String
 }
 
+extension WidgetEventSnapshot {
+    private static let mediumFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ja_JP")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.dateFormat = "M月d日(E)"
+        return f
+    }()
+
+    private static let shortFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ja_JP")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.dateFormat = "M/d"
+        return f
+    }()
+
+    /// 「6月30日(月)」形式
+    var scheduledDateLabel: String { Self.mediumFormatter.string(from: scheduledDate) }
+
+    /// 「6/30」形式（省スペース用）
+    var scheduledDateShort: String { Self.shortFormatter.string(from: scheduledDate) }
+}
+
 /// Widget に渡す全体のスナップショット
 struct WidgetSnapshot: Codable {
     let events: [WidgetEventSnapshot]

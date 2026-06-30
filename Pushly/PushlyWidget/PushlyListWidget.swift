@@ -120,6 +120,10 @@ struct PushlyListWidgetEntryView: View {
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(ListWidgetColors.ink)
                     .lineLimit(1)
+                Text(event.scheduledDateLabel)
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(ListWidgetColors.inkSoft)
+                    .lineLimit(1)
             }
             .padding(.leading, 8)
 

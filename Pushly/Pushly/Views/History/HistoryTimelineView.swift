@@ -62,48 +62,42 @@ struct HistoryTimelineView: View {
     }
 
     var body: some View {
-        Group {
-            if filteredEvents.isEmpty {
-                emptyState
-            } else {
-                List {
-                    ForEach(monthlySections) { section in
-                        Section {
-                            ForEach(section.events) { event in
-                                NavigationLink {
-                                    EventDetailView(event: event)
-                                } label: {
-                                    HistoryItemView(event: event)
-                                }
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                                .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
-                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                    Button(role: .destructive) {
-                                        eventToDelete = event
-                                    } label: {
-                                        Label("削除", systemImage: "trash")
-                                    }
-                                }
-                            }
-                        } header: {
-                            Text(section.title)
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                .foregroundStyle(Palette.inkSoft)
-                                .textCase(nil)
-                                .listRowInsets(EdgeInsets(top: 16, leading: 20, bottom: 4, trailing: 20))
-                                .listRowBackground(Color.clear)
+        List {
+            ForEach(monthlySections) { section in
+                Section {
+                    ForEach(section.events) { event in
+                        NavigationLink {
+                            EventDetailView(event: event)
+                        } label: {
+                            HistoryItemView(event: event)
                         }
-                    }
-                    Color.clear
-                        .frame(height: 80)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                eventToDelete = event
+                            } label: {
+                                Label("削除", systemImage: "trash")
+                            }
+                        }
+                    }
+                } header: {
+                    Text(section.title)
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Palette.inkSoft)
+                        .textCase(nil)
+                        .listRowInsets(EdgeInsets(top: 16, leading: 20, bottom: 4, trailing: 20))
+                        .listRowBackground(Color.clear)
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
             }
+            Color.clear
+                .frame(height: 80)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .alert("この履歴を削除しますか？", isPresented: deleteAlertBinding) {
             Button("削除", role: .destructive) {
                 if let event = eventToDelete {
@@ -128,18 +122,6 @@ struct HistoryTimelineView: View {
         )
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 10) {
-            Spacer()
-            Text("履歴はまだありません")
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
-                .foregroundStyle(Palette.ink)
-            Text("完了した予定がここに表示されます")
-                .font(.system(size: 13))
-                .foregroundStyle(Palette.inkSoft)
-            Spacer()
-        }
-    }
 }
 
 struct HistoryItemView: View {
@@ -153,6 +135,14 @@ struct HistoryItemView: View {
         (event.completedAt ?? event.scheduledDate).formattedYMD()
     }
 
+    /// 定期由来の完了予定か。
+    /// - seriesID: 定期登録時／自動繰り越し時に必ず付与される「シリーズ所属印」。
+    ///   完了と同時に定期登録した最初の予定（intervalMonths を持たない本体）もこれで拾える。
+    /// - recurringIntervalMonths: 自動繰り越しされたサイクルの保険的フォールバック。
+    private var isRecurringDerived: Bool {
+        event.seriesID != nil || event.recurringIntervalMonths != nil
+    }
+
     /// 経過通知の発火予定日 (未発火の場合のみ表示)
     private var elapsedNotificationText: String? {
         guard let fireDate = event.elapsedNotificationFireDate, fireDate > .now else {
@@ -163,14 +153,30 @@ struct HistoryItemView: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            Circle()
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
                 .fill(accentColor)
-                .frame(width: 10, height: 10)
+                .frame(width: 4, height: 52)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(event.category?.name ?? "未分類")
-                    .font(.eyebrow)
-                    .foregroundStyle(Palette.inkSoft)
+                HStack(spacing: 6) {
+                    Text(event.category?.name ?? "未分類")
+                        .font(.eyebrow)
+                        .foregroundStyle(Palette.inkSoft)
+
+                    if isRecurringDerived {
+                        HStack(spacing: 2) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 8, weight: .bold))
+                            Text("定期")
+                                .font(.system(size: 9, weight: .semibold))
+                        }
+                        .foregroundStyle(Palette.inkSoft)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.black.opacity(0.05))
+                        .clipShape(Capsule())
+                    }
+                }
 
                 Text(event.name)
                     .font(.system(size: 16, weight: .semibold, design: .rounded))

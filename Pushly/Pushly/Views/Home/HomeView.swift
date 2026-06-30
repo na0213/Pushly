@@ -48,15 +48,22 @@ struct HomeView: View {
 
                     if !events.isEmpty {
                         categoryFilter
-                            .padding(.top, 8)
-                            .padding(.bottom, 16)
+                            .padding(.top, 14)
+                            .padding(.bottom, 12)
                     }
 
                     if filteredEvents.isEmpty {
-                        emptyState
+                        Spacer()
                     } else {
                         eventList
                     }
+                }
+
+                if filteredEvents.isEmpty {
+                    EmptyStateView(
+                        title: "予定はありません",
+                        message: "＋ボタンから、新しい予定を作成できます"
+                    )
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -180,21 +187,6 @@ struct HomeView: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)
-    }
-
-    // MARK: - Empty
-
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Text("予定はありません")
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
-                .foregroundStyle(Palette.ink)
-            Text("＋ボタンから、新しい予定を作成できます")
-                .font(.system(size: 14))
-                .foregroundStyle(Palette.inkSoft)
-            Spacer()
-        }
     }
 
     // MARK: - Event List

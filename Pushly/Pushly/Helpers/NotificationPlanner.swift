@@ -156,7 +156,12 @@ enum NotificationPlanner {
 
             let monthsText: String
             if let completedAt = event.completedAt {
-                let comps = Calendar.current.dateComponents([.month], from: completedAt, to: fireAt)
+                let cal = Calendar.current
+                let comps = cal.dateComponents(
+                    [.month],
+                    from: cal.startOfDay(for: completedAt),
+                    to: cal.startOfDay(for: fireAt)
+                )
                 monthsText = "\(max(1, comps.month ?? 1))"
             } else {
                 monthsText = "○"

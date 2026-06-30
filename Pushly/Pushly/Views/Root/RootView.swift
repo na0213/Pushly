@@ -14,8 +14,6 @@ struct RootView: View {
             .safeAreaInset(edge: .bottom) {
                 if !keyboardVisible {
                     AppTabBar(selectedTab: $selectedTab)
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 8)
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
@@ -30,14 +28,7 @@ struct RootView: View {
             }
             .sheet(item: $notificationOpenedEvent) { event in
                 NavigationStack {
-                    Group {
-                        if event.status == .recurring {
-                            // 定期予定テンプレートに通知から着地した場合は編集画面へ
-                            EventCreatorView(editingRecurring: event)
-                        } else {
-                            EventDetailView(event: event)
-                        }
-                    }
+                    EventDetailView(event: event)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button {
@@ -107,6 +98,8 @@ private enum AppTab: CaseIterable, Hashable {
 
 private struct AppTabBar: View {
     @Binding var selectedTab: AppTab
+    private let activeColor = Color(red: 0.93, green: 0.58, blue: 0.55)
+    private let inactiveColor = Palette.inkSoft
 
     var body: some View {
         HStack(spacing: 4) {
@@ -114,14 +107,15 @@ private struct AppTabBar: View {
                 tabButton(tab)
             }
         }
-        .padding(6)
-        .background(.ultraThinMaterial)
-        .clipShape(Capsule())
-        .overlay(
-            Capsule()
-                .stroke(.white.opacity(0.55), lineWidth: 1)
+        .padding(.horizontal, 18)
+        .padding(.top, 12)
+        .padding(.bottom, 6)
+        .background(
+            Palette.surface
+                .shadow(color: Palette.ink.opacity(0.06), radius: 14, x: 0, y: -4)
+                // 背景をホームインジケータ領域まで伸ばし、下端の隙間をなくす
+                .ignoresSafeArea(edges: .bottom)
         )
-        .shadow(color: Palette.ink.opacity(0.08), radius: 18, x: 0, y: 6)
         .transaction { transaction in
             transaction.disablesAnimations = true
             transaction.animation = nil
@@ -146,12 +140,10 @@ private struct AppTabBar: View {
                 Text(tab.title)
                     .font(.system(size: 11, weight: .semibold))
             }
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(isSelected ? activeColor : inactiveColor)
             .frame(maxWidth: .infinity)
-            .frame(height: 58)
-            .background(isSelected ? Palette.ink.opacity(0.08) : Color.clear)
-            .clipShape(Capsule())
-            .contentShape(Capsule())
+            .frame(height: 54)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

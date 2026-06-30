@@ -1,11 +1,18 @@
 import SwiftUI
 import SwiftData
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var showFirstDeleteAlert = false
     @State private var showSecondDeleteAlert = false
     @State private var showDeleteCompletedAlert = false
+    @State private var showBackupExporter = false
+    @State private var showBackupImporter = false
+    @State private var showImportConfirm = false
+    @State private var backupDocument = PushlyBackupDocument()
+    @State private var pendingImportData: Data?
+    @State private var backupMessage: String?
     #if DEBUG
     @State private var premiumStore = PremiumStore.shared
     #endif
@@ -20,6 +27,7 @@ struct SettingsView: View {
                         premiumCard
                         appearanceSection
                         dataSection
+                        privacySection
                         supportSection
                         aboutSection
                         dangerSection
@@ -48,12 +56,44 @@ struct SettingsView: View {
                 }
                 Button("キャンセル", role: .cancel) {}
             } message: {
-                Text("iCloud に保存されているデータも削除されます。同じ Apple ID の他の端末からも消えます。")
+                Text("この端末内の予定・履歴・カテゴリ・画像などが削除されます。事前にバックアップを書き出しておくと復元できます。")
             }
             .alert("削除しました", isPresented: $showDeleteCompletedAlert) {
                 Button("閉じる", role: .cancel) {}
             } message: {
-                Text("すべてのデータを削除しました。iCloud への同期が完了するまで数秒〜1分かかることがあります。")
+                Text("すべてのデータを削除しました。")
+            }
+            .alert("バックアップ", isPresented: backupMessageBinding) {
+                Button("OK", role: .cancel) { backupMessage = nil }
+            } message: {
+                Text(backupMessage ?? "")
+            }
+            .alert("バックアップから復元しますか？", isPresented: $showImportConfirm) {
+                Button("復元", role: .destructive) {
+                    importPendingBackup()
+                }
+                Button("キャンセル", role: .cancel) {
+                    pendingImportData = nil
+                }
+            } message: {
+                Text("現在の予定・履歴・カテゴリ・通知ルールはバックアップの内容で置き換えられます。")
+            }
+            .fileExporter(
+                isPresented: $showBackupExporter,
+                document: backupDocument,
+                contentType: .zip,
+                defaultFilename: backupFilename
+            ) { result in
+                if case .failure(let error) = result {
+                    backupMessage = "書き出しに失敗しました: \(error.localizedDescription)"
+                }
+            }
+            .fileImporter(
+                isPresented: $showBackupImporter,
+                allowedContentTypes: [.zip, .json],
+                allowsMultipleSelection: false
+            ) { result in
+                handleImportSelection(result)
             }
         }
     }
@@ -215,17 +255,83 @@ struct SettingsView: View {
 
                 Divider().padding(.leading, 48)
 
+                Button {
+                    exportBackup()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 16))
+                            .foregroundStyle(Palette.inkSoft)
+                            .frame(width: 28)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("バックアップを書き出し")
+                                .font(.system(size: 15))
+                                .foregroundStyle(Palette.ink)
+                            Text("予定・履歴・定期予定・カテゴリ・通知設定・画像をZIPファイルに保存します。")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Palette.inkSoft)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Palette.inkFaint)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Divider().padding(.leading, 48)
+
+                Button {
+                    showBackupImporter = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "square.and.arrow.down")
+                            .font(.system(size: 16))
+                            .foregroundStyle(Palette.inkSoft)
+                            .frame(width: 28)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("バックアップから復元")
+                                .font(.system(size: 15))
+                                .foregroundStyle(Palette.ink)
+                            Text("書き出したZIPファイルから予定・履歴・画像を復元します。現在のデータは置き換えられます。")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Palette.inkSoft)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Palette.inkFaint)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Divider().padding(.leading, 48)
+
                 HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "icloud")
+                    Image(systemName: "archivebox")
                         .font(.system(size: 16))
                         .foregroundStyle(Palette.inkSoft)
                         .frame(width: 28)
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("iCloud バックアップ")
+                        Text("バックアップ")
                             .font(.system(size: 15))
                             .foregroundStyle(Palette.ink)
-                        Text("データは iCloud に自動でバックアップされ、同じ Apple ID の端末間で同期されます。")
+                        Text("購入の復元では予定・履歴データは戻りません。機種変更や再インストールに備えて、バックアップを書き出してください。")
                             .font(.system(size: 12))
                             .foregroundStyle(Palette.inkSoft)
                             .fixedSize(horizontal: false, vertical: true)
@@ -242,6 +348,42 @@ struct SettingsView: View {
             .sheet(isPresented: $showCategoryManager) {
                 CategoryManagerView()
             }
+        }
+    }
+
+    // MARK: - Privacy
+
+    private var privacySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("プライバシー")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Palette.inkFaint)
+                .textCase(.uppercase)
+                .padding(.leading, 4)
+
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "lock.shield")
+                    .font(.system(size: 16))
+                    .foregroundStyle(Palette.premium)
+                    .frame(width: 28)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("あなたのデータは、あなたのもの")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Palette.ink)
+                    Text("予定や画像は、あなたの端末とiCloud（個人領域）にだけ保存されます。外部サーバーには一切送信しません。広告もトラッキングもありません。")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .background(Palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
         }
     }
 
@@ -458,5 +600,60 @@ struct SettingsView: View {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
         return build.isEmpty ? version : "\(version) (\(build))"
+    }
+
+    private var backupFilename: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd-HHmm"
+        return "Pushly-Backup-\(formatter.string(from: .now)).zip"
+    }
+
+    private var backupMessageBinding: Binding<Bool> {
+        Binding(
+            get: { backupMessage != nil },
+            set: { if !$0 { backupMessage = nil } }
+        )
+    }
+
+    private func exportBackup() {
+        do {
+            let data = try BackupManager.exportArchiveData(context: modelContext)
+            backupDocument = PushlyBackupDocument(data: data)
+            showBackupExporter = true
+        } catch {
+            backupMessage = "バックアップの作成に失敗しました: \(error.localizedDescription)"
+        }
+    }
+
+    private func handleImportSelection(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let needsAccess = url.startAccessingSecurityScopedResource()
+            defer {
+                if needsAccess {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+            do {
+                pendingImportData = try Data(contentsOf: url)
+                showImportConfirm = true
+            } catch {
+                backupMessage = "バックアップを読み込めませんでした: \(error.localizedDescription)"
+            }
+        case .failure(let error):
+            backupMessage = "バックアップを選択できませんでした: \(error.localizedDescription)"
+        }
+    }
+
+    private func importPendingBackup() {
+        guard let data = pendingImportData else { return }
+        do {
+            try BackupManager.importData(data, context: modelContext)
+            pendingImportData = nil
+            backupMessage = "バックアップから復元しました。"
+        } catch {
+            backupMessage = "復元に失敗しました: \(error.localizedDescription)"
+        }
     }
 }

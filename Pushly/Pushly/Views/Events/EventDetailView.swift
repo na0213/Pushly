@@ -14,22 +14,18 @@ struct EventDetailView: View {
     private var recurringEvents: [Event]
 
     @State private var showCompletionSheet = false
-    @State private var showRecurringDuplicateAlert = false
-    @State private var pendingRecurring: PendingRecurring?
+    @State private var showMakeRecurring = false
     @State private var showNextEventCreator = false
     @State private var showEditCreator = false
     @State private var suggestedNextDate: Date?
     @State private var showDeleteAlert = false
-    @State private var showAmountEditor = false
-    @State private var amountText = ""
     @State private var showLimitAlert = false
     @State private var showPremiumView = false
     @State private var showImageFullScreen = false
     @State private var fullScreenIndex: Int = 0
     @State private var showCreateFromHistory = false
-    @State private var showMemoEditor = false
-    @State private var memoEditText = ""
     @State private var imageToDeleteIndex: Int?
+    @State private var completionSaveError: String?
     @State private var premiumStore = PremiumStore.shared
 
     private static let freeEventLimit = 5
@@ -46,12 +42,6 @@ struct EventDetailView: View {
     }
 
     private var daysLeft: Int { event.scheduledDate.daysFromNow }
-
-    private var countdownLabel: String {
-        if daysLeft > 0 { "あと" }
-        else if daysLeft == 0 { "今日" }
-        else { "経過" }
-    }
 
     var body: some View {
         ZStack {
@@ -70,7 +60,9 @@ struct EventDetailView: View {
                         elapsedNotificationCard
                     }
                     imageCard
-                    detailCard
+                    if shouldShowDetailCard {
+                        detailCard
+                    }
                     if !isCompleted && !isRecurring {
                         completeButton
                     }
@@ -105,6 +97,14 @@ struct EventDetailView: View {
                             showEditCreator = true
                         } label: {
                             Label("編集", systemImage: "pencil")
+                        }
+
+                        if !isRecurring {
+                            Button {
+                                showMakeRecurring = true
+                            } label: {
+                                Label("定期予定にする", systemImage: "arrow.triangle.2.circlepath")
+                            }
                         }
 
                         Button(role: .destructive) {
@@ -143,6 +143,26 @@ struct EventDetailView: View {
             }
             .interactiveDismissDisabled()
         }
+        .sheet(isPresented: $showMakeRecurring) {
+            NavigationStack {
+                EventCreatorView(makeRecurring: event, onSaved: {
+                    showMakeRecurring = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        dismiss()
+                    }
+                })
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showMakeRecurring = false } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Palette.inkSoft)
+                        }
+                    }
+                }
+            }
+            .interactiveDismissDisabled()
+        }
         .alert(isRecurring ? "この定期予定を削除しますか？" : "この予定を削除しますか？", isPresented: $showDeleteAlert) {
             Button("削除", role: .destructive) { deleteEvent() }
             Button("キャンセル", role: .cancel) {}
@@ -171,20 +191,6 @@ struct EventDetailView: View {
             Button("閉じる", role: .cancel) {}
         } message: {
             Text("無料プランでは予定は\(Self.freeEventLimit)件までです。プレミアムにアップグレードすると無制限に登録できます。")
-        }
-        .alert("同名の定期予定があります", isPresented: $showRecurringDuplicateAlert) {
-            Button("このまま登録", role: .destructive) {
-                if let pending = pendingRecurring {
-                    completeAndRegisterRecurring(
-                        intervalMonths: pending.intervalMonths,
-                        anchorDay: pending.anchorDay
-                    )
-                }
-                pendingRecurring = nil
-            }
-            Button("キャンセル", role: .cancel) { pendingRecurring = nil }
-        } message: {
-            Text("「\(event.name)」の定期予定はすでに存在します。重複して登録すると、今後の予定が二重に作成されます。")
         }
         .sheet(isPresented: $showPremiumView) {
             NavigationStack {
@@ -217,20 +223,15 @@ struct EventDetailView: View {
                     }
                 case .elapsedNotification(let intervalMonths):
                     completeWithElapsedNotification(intervalMonths: intervalMonths)
-                case .registerAsRecurring(let intervalMonths, let anchorDay):
-                    // 同名・同カテゴリの定期がすでにあれば、二重生成を防ぐため確認する
-                    if recurringDuplicateExists {
-                        pendingRecurring = PendingRecurring(intervalMonths: intervalMonths, anchorDay: anchorDay)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            showRecurringDuplicateAlert = true
-                        }
-                    } else {
-                        completeAndRegisterRecurring(intervalMonths: intervalMonths, anchorDay: anchorDay)
-                    }
                 case .justFinish:
                     completeAndDismiss()
                 }
             }
+        }
+        .alert("履歴に保存できませんでした", isPresented: completionSaveErrorBinding) {
+            Button("OK", role: .cancel) { completionSaveError = nil }
+        } message: {
+            Text(completionSaveError ?? "")
         }
         .sheet(isPresented: $showNextEventCreator) {
             NavigationStack {
@@ -286,91 +287,134 @@ struct EventDetailView: View {
         isRecurring || (isCompleted && event.recurringIntervalMonths != nil)
     }
 
-    private var heroCard: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(categoryColor(from: event.category?.hexColor ?? "#888888"))
-                        .frame(width: 8, height: 8)
-                    Text(event.category?.name ?? "")
-                        .font(.system(size: 10, weight: .medium))
-                        .textCase(.uppercase)
-                        .foregroundStyle(.white.opacity(0.6))
+    private var countdownLabel: String {
+        if daysLeft > 0 { "あと" }
+        else if daysLeft == 0 { "今日" }
+        else { "経過" }
+    }
 
-                    if isRecurringRelated {
-                        HStack(spacing: 3) {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.system(size: 8, weight: .bold))
-                            Text("定期")
-                                .font(.system(size: 9, weight: .semibold))
-                        }
-                        .foregroundStyle(.white.opacity(0.85))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.white.opacity(0.15))
-                        .clipShape(Capsule())
+    /// 予定名の文字数に応じてフォントサイズを段階調整（最大40文字でも見切れないように）
+    private var heroNameFontSize: CGFloat {
+        switch event.name.count {
+        case 0...14:  return 24
+        case 15...26: return 20
+        case 27...34: return 18
+        default:      return 16
+        }
+    }
+
+    private var heroCard: some View {
+        let tint = categoryColor(from: event.category?.hexColor ?? "#888888")
+        return VStack(alignment: .leading, spacing: 16) {
+            // アイブロウ（カテゴリ + 定期バッジ）を横幅いっぱいの上段に
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(tint)
+                    .frame(width: 9, height: 9)
+                Text(event.category?.name ?? "")
+                    .font(.system(size: 12, weight: .semibold))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Palette.inkSoft)
+
+                if isRecurringRelated && !isRecurring {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 9, weight: .bold))
+                        Text("定期")
+                            .font(.system(size: 10, weight: .semibold))
                     }
+                    .foregroundStyle(Palette.inkSoft)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.black.opacity(0.05))
+                    .clipShape(Capsule())
                 }
 
-                Text(event.name)
-                    .font(.system(size: 22, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-
-                Text(event.scheduledDate.formattedYMD())
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.5))
+                Spacer(minLength: 0)
             }
 
-            Spacer()
+            // 下段: 左に予定名+日付、右に大きな日数（当初デザイン）
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(event.name)
+                        .font(.system(size: heroNameFontSize, weight: .bold, design: .rounded))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.7)
+                        .fixedSize(horizontal: false, vertical: true)
 
-            if isCompleted {
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text("完了")
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.4))
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 40))
-                        .foregroundStyle(.white.opacity(0.7))
-                    if let completedAt = event.completedAt {
-                        Text(completedAt.formattedYMD())
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.4))
+                    HStack(spacing: 7) {
+                        Image(systemName: "calendar")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(event.scheduledDate.formattedYMD())
+                            .font(.system(size: 14, weight: .medium))
                     }
+                    .foregroundStyle(Palette.inkSoft)
                 }
-            } else {
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text(countdownLabel)
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.4))
-                    Text("\(abs(daysLeft))")
-                        .font(.system(size: 64, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                    if daysLeft != 0 {
-                        Text("日")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.4))
-                    }
-                }
+
+                Spacer(minLength: 8)
+
+                countdownBlock
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(24)
         .background {
             ZStack {
-                Color(red: 0.078, green: 0.078, blue: 0.102)
-
-                if let hex = event.category?.hexColor {
-                    Circle()
-                        .fill(categoryColor(from: hex))
-                        .frame(width: 200, height: 200)
-                        .blur(radius: 60)
-                        .opacity(0.45)
-                        .offset(x: 80, y: -30)
-                }
+                Palette.surface
+                // カテゴリ色のグラデーションを大きな数字の背後（右上）に敷く
+                Circle()
+                    .fill(tint)
+                    .frame(width: 240, height: 240)
+                    .blur(radius: 72)
+                    .opacity(0.28)
+                    .offset(x: 96, y: -38)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(Palette.line, lineWidth: 1)
+        )
+        .shadow(color: Palette.ink.opacity(0.06), radius: 20, x: 0, y: 8)
+    }
+
+    /// 右側の大きな日数ブロック（完了済はチェックマーク表示）
+    @ViewBuilder
+    private var countdownBlock: some View {
+        let tint = categoryColor(from: event.category?.hexColor ?? "#888888")
+        if isCompleted {
+            VStack(alignment: .trailing, spacing: 4) {
+                Text("完了")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Palette.inkFaint)
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 44))
+                    .foregroundStyle(tint)
+                if let completedAt = event.completedAt {
+                    Text(completedAt.formattedYMD())
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Palette.inkFaint)
+                }
+            }
+            .fixedSize()
+        } else {
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(countdownLabel)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Palette.inkSoft)
+                Text("\(abs(daysLeft))")
+                    .font(.system(size: 64, weight: .bold, design: .rounded))
+                    .foregroundStyle(Palette.ink)
+                    .monospacedDigit()
+                if daysLeft != 0 {
+                    Text("日")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Palette.inkSoft)
+                }
+            }
+            .fixedSize()
+        }
     }
 
     // MARK: - Notification Card
@@ -383,29 +427,43 @@ struct EventDetailView: View {
         return Group {
             if !enabledRules.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("通知")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Palette.inkFaint)
-                        .textCase(.uppercase)
+                    HStack {
+                        Text("通知")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Palette.inkFaint)
+                            .textCase(.uppercase)
+
+                        Spacer()
+
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock")
+                                .font(.system(size: 10))
+                            Text(notifyTimeText)
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundStyle(Palette.inkSoft)
+                    }
 
                     ForEach(enabledRules, id: \.id) { rule in
-                        HStack(spacing: 10) {
+                        HStack(alignment: .top, spacing: 10) {
                             Image(systemName: "bell.fill")
                                 .font(.system(size: 11))
                                 .foregroundStyle(categoryColor(from: event.category?.hexColor ?? "#888888"))
+                                .padding(.top, 3)
 
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(customTimingLabel(for: rule))
                                     .font(.system(size: 14, weight: .medium))
                                     .foregroundStyle(Palette.ink)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 if !rule.message.isEmpty {
                                     Text(rule.message)
                                         .font(.system(size: 12))
                                         .foregroundStyle(Palette.inkSoft)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
-
-                            Spacer()
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }
@@ -415,6 +473,11 @@ struct EventDetailView: View {
                 .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
             }
         }
+    }
+
+    /// 予定共通の通知時刻（例: 9:00）。
+    private var notifyTimeText: String {
+        String(format: "%d:%02d", event.notifyHour, event.notifyMinute)
     }
 
     private func customTimingLabel(for rule: NotificationRule) -> String {
@@ -481,16 +544,17 @@ struct EventDetailView: View {
 
     // MARK: - Detail Card
 
+    private var shouldShowDetailCard: Bool {
+        !event.memo.isEmpty
+            || !event.urlString.isEmpty
+            || event.amount != nil
+    }
+
     private var detailCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if isCompleted {
-                // 完了済予定: 空メモでもインライン編集できるように常時表示
-                memoRow
-            } else if !event.memo.isEmpty {
+            if !event.memo.isEmpty {
                 detailRow(label: "メモ") {
-                    Text(event.memo)
-                        .font(.system(size: 14))
-                        .foregroundStyle(Palette.ink)
+                    SelectableText(text: event.memo)
                 }
             }
 
@@ -511,130 +575,18 @@ struct EventDetailView: View {
                 }
             }
 
-            amountRow
+            if let amount = event.amount {
+                detailRow(label: "金額") {
+                    Text("¥\(amount as NSDecimalNumber)")
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .foregroundStyle(Palette.ink)
+                }
+            }
         }
         .padding(16)
         .background(Palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
-    }
-
-    private var amountRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("金額")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(Palette.inkFaint)
-                .textCase(.uppercase)
-
-            if showAmountEditor {
-                HStack {
-                    Text("¥")
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundStyle(Palette.inkSoft)
-                    TextField("0", text: $amountText)
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .keyboardType(.numberPad)
-                        .foregroundStyle(Palette.ink)
-                    Button("保存") {
-                        saveAmount()
-                    }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Palette.ink)
-                }
-            } else {
-                Button {
-                    amountText = event.amount.map { "\($0 as NSDecimalNumber)" } ?? ""
-                    showAmountEditor = true
-                } label: {
-                    HStack(spacing: 6) {
-                        if let amount = event.amount {
-                            Text("¥\(amount as NSDecimalNumber)")
-                                .font(.system(size: 22, weight: .bold, design: .rounded))
-                                .foregroundStyle(Palette.ink)
-                        } else {
-                            Text("金額を入力")
-                                .font(.system(size: 14))
-                                .foregroundStyle(Palette.inkFaint)
-                        }
-                        Image(systemName: "pencil")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Palette.inkFaint)
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// メモのインライン編集行（履歴詳細用）
-    private var memoRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("メモ")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(Palette.inkFaint)
-                .textCase(.uppercase)
-
-            if showMemoEditor {
-                VStack(alignment: .trailing, spacing: 8) {
-                    TextField("メモを入力", text: $memoEditText, axis: .vertical)
-                        .font(.system(size: 14))
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(3...8)
-
-                    HStack(spacing: 12) {
-                        Button("キャンセル") {
-                            showMemoEditor = false
-                        }
-                        .font(.system(size: 14))
-                        .foregroundStyle(Palette.inkSoft)
-
-                        Button("保存") {
-                            saveMemo()
-                        }
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Palette.ink)
-                    }
-                }
-            } else {
-                Button {
-                    memoEditText = event.memo
-                    showMemoEditor = true
-                } label: {
-                    HStack(alignment: .top, spacing: 6) {
-                        if event.memo.isEmpty {
-                            Text("メモを入力")
-                                .font(.system(size: 14))
-                                .foregroundStyle(Palette.inkFaint)
-                        } else {
-                            Text(event.memo)
-                                .font(.system(size: 14))
-                                .foregroundStyle(Palette.ink)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        Image(systemName: "pencil")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Palette.inkFaint)
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func saveMemo() {
-        event.memo = memoEditText
-        do {
-            try modelContext.save()
-        } catch {
-            #if DEBUG
-            print("Failed to save memo: \(error)")
-            #endif
-        }
-        WidgetDataWriter.updateSnapshot(context: modelContext)
-        showMemoEditor = false
     }
 
     /// 指定インデックスの画像を削除（履歴詳細用）
@@ -660,21 +612,11 @@ struct EventDetailView: View {
         )
     }
 
-    private func saveAmount() {
-        if let value = Int(amountText), value > 0 {
-            event.amount = Decimal(value)
-        } else {
-            event.amount = nil
-        }
-        do {
-            try modelContext.save()
-        } catch {
-            #if DEBUG
-            print("Failed to save amount: \(error)")
-            #endif
-        }
-        WidgetDataWriter.updateSnapshot(context: modelContext)
-        showAmountEditor = false
+    private var completionSaveErrorBinding: Binding<Bool> {
+        Binding(
+            get: { completionSaveError != nil },
+            set: { if !$0 { completionSaveError = nil } }
+        )
     }
 
     private func detailRow<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
@@ -700,20 +642,27 @@ struct EventDetailView: View {
 
     // MARK: - Complete
 
-    private func completeEvent() {
+    @discardableResult
+    private func completeEvent() -> Bool {
         event.status = .completed
         // 終了日の記録方針：min(予定日, 今日)
         // - 予定日を過ぎてから終了した場合は予定日を記録（毎日見るアプリではないため、後日まとめて終了するケースを正しく履歴に反映）
         // - 予定日より前に終了した場合は今日を記録（未来日付になる不自然さを回避）
         event.completedAt = min(event.scheduledDate, .now)
-        try? modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            completionSaveError = error.localizedDescription
+            return false
+        }
         WidgetDataWriter.updateSnapshot(context: modelContext)
         // 完了に伴い、この予定の通知除去＋経過通知の登録を一括で reconcile する。
         Task { await NotificationPlanner.rebuild(context: modelContext) }
+        return true
     }
 
     private func completeAndDismiss() {
-        completeEvent()
+        guard completeEvent() else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             dismiss()
         }
@@ -742,87 +691,11 @@ struct EventDetailView: View {
         event.elapsedNotificationFireDate = fireAt
         // completeEvent() が save 後に NotificationPlanner.rebuild を呼び、
         // 経過通知（elapsedNotificationFireDate）も一括で登録される。
-        completeEvent()  // .completed にして completedAt を確定させる
+        guard completeEvent() else { return }  // .completed にして completedAt を確定させる
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             dismiss()
         }
-    }
-
-    /// 03 定期予定として登録: 元の予定を完了させ、同設定で .recurring テンプレートを新規作成。
-    /// 次回発生日は (今 + intervalMonths) の anchorDay (月末超は月末日にフォールバック)。
-    /// 自動完了+再作成ロジックは Phase 3 で実装。
-    /// 同名・同カテゴリのアクティブな定期予定が既に存在するか（自分自身は除外）。
-    private var recurringDuplicateExists: Bool {
-        recurringEvents.contains {
-            $0.id != event.id
-                && $0.name == event.name
-                && $0.category?.id == event.category?.id
-        }
-    }
-
-    private func completeAndRegisterRecurring(intervalMonths: Int, anchorDay: Int) {
-        let nextDate = nextRecurringDate(intervalMonths: intervalMonths, anchorDay: anchorDay)
-
-        // シリーズの安定した同一性を採番（元の完了予定が第1サイクルになる）。
-        // 既に seriesID を持っていれば再利用。
-        let seriesID = event.seriesID ?? UUID()
-        event.seriesID = seriesID
-
-        // 同名・同カテゴリで seriesID 未設定の既存メンバー（過去の単発履歴など）も
-        // 同じ seriesID に取り込む。これをしないと「以前 単発で完了した同名予定」と
-        // 「今 定期登録した予定」が履歴で別シリーズに分裂する。
-        let categoryID = event.category?.id
-        if let all = try? modelContext.fetch(FetchDescriptor<Event>()) {
-            for member in all
-            where member.seriesID == nil
-                && member.name == event.name
-                && member.category?.id == categoryID {
-                member.seriesID = seriesID
-            }
-        }
-
-        let template = Event(name: event.name, category: event.category, scheduledDate: nextDate)
-        template.status = .recurring
-        template.seriesID = seriesID
-        template.memo = event.memo
-        template.urlString = event.urlString
-        template.amount = event.amount
-        template.notifyHour = event.notifyHour
-        template.notifyMinute = event.notifyMinute
-        template.recurringIntervalMonths = intervalMonths
-        template.recurringAnchorDay = anchorDay
-        template.setImages(premiumStore.isUnlocked ? event.allImages : [])
-        modelContext.insert(template)
-
-        // 通知ルールをコピー
-        if let rules = event.notificationRules {
-            for rule in rules {
-                let copy = NotificationRule(
-                    timing: rule.timing,
-                    message: rule.message,
-                    customDaysBefore: rule.customDaysBefore
-                )
-                copy.isEnabled = rule.isEnabled
-                copy.event = template
-                modelContext.insert(copy)
-            }
-        }
-
-        try? modelContext.save()
-        completeAndDismiss()
-    }
-
-    /// 次回発生日を算出。anchorDay が対象月の日数を超えていれば月末日にフォールバック。
-    private func nextRecurringDate(intervalMonths: Int, anchorDay: Int) -> Date {
-        let cal = Calendar.current
-        guard let advanced = cal.date(byAdding: .month, value: intervalMonths, to: .now) else { return .now }
-        var comps = cal.dateComponents([.year, .month], from: advanced)
-        let maxDay = cal.range(of: .day, in: .month, for: advanced)?.count ?? 31
-        comps.day = min(anchorDay, maxDay)
-        comps.hour = event.notifyHour
-        comps.minute = event.notifyMinute
-        return cal.date(from: comps) ?? advanced
     }
 
     // MARK: - Complete Button
@@ -834,12 +707,13 @@ struct EventDetailView: View {
             Text("予定を終了する")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 28)
                 .padding(.vertical, 14)
                 .background(Palette.ink)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .padding(.top, 8)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     // MARK: - v0.6 Phase 4 履歴詳細用 UI
@@ -848,7 +722,12 @@ struct EventDetailView: View {
     private var elapsedNotificationMonths: Int? {
         guard let fireDate = event.elapsedNotificationFireDate,
               let completedAt = event.completedAt else { return nil }
-        let comps = Calendar.current.dateComponents([.month], from: completedAt, to: fireDate)
+        let cal = Calendar.current
+        let comps = cal.dateComponents(
+            [.month],
+            from: cal.startOfDay(for: completedAt),
+            to: cal.startOfDay(for: fireDate)
+        )
         return max(1, comps.month ?? 1)
     }
 
@@ -857,7 +736,7 @@ struct EventDetailView: View {
         let cycleText: String = {
             guard let months = event.recurringIntervalMonths,
                   let day = event.recurringAnchorDay else { return "—" }
-            return "\(months)ヶ月ごと · 毎月\(day)日"
+            return "\(CycleUnit.intervalLabel(months: months))ごと · 毎月\(day)日"
         }()
 
         return HStack(spacing: 12) {
@@ -874,6 +753,8 @@ struct EventDetailView: View {
                 Text(cycleText)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(Palette.ink)
+                // 「次回」は発生日。通知時刻は編集画面で確認でき、1日前ルール等では
+                // 実際の発火が前日になり誤読を招くため、ここは日付のみ表示する。
                 Text("次回: \(event.scheduledDate.formattedYMD())")
                     .font(.system(size: 11))
                     .foregroundStyle(Palette.inkSoft)
@@ -892,7 +773,8 @@ struct EventDetailView: View {
         let formatter: DateFormatter = {
             let f = DateFormatter()
             f.locale = Locale(identifier: "ja_JP")
-            f.dateFormat = "yyyy.MM.dd"
+            // 半年後など忘れた頃に届くため、日付に加えて時刻も示す
+            f.dateFormat = "yyyy.MM.dd HH:mm"
             return f
         }()
         let dateText = fireDate.map { formatter.string(from: $0) } ?? "—"
@@ -974,11 +856,4 @@ struct EventDetailView: View {
         }
         .padding(.top, 8)
     }
-}
-
-// MARK: - 定期予定の重複確認用
-
-private struct PendingRecurring {
-    let intervalMonths: Int
-    let anchorDay: Int
 }

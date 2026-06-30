@@ -19,9 +19,15 @@ struct RecurringListView: View {
                 AppBackground()
 
                 if recurringEvents.isEmpty {
-                    emptyState
+                    EmptyStateView(
+                        title: "定期予定はありません",
+                        message: "予定の作成画面で「定期予定にする」をONにすると、\n指定した周期で自動的に次回予定が作成され続けます。\n既存の予定も、詳細画面から定期予定にできます。"
+                    )
                 } else {
-                    list
+                    VStack(spacing: 0) {
+                        header
+                        list
+                    }
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -50,40 +56,28 @@ struct RecurringListView: View {
         )
     }
 
-    // MARK: - Empty
+    // MARK: - Header
 
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Text("定期予定はありません")
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
+    /// 履歴画面のモード切替トグルと同じ高さ（safe-area top + 14）に説明文を置く固定ヘッダー。
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("毎月のサブスクなど、自動で繰り返す予定の一覧です")
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Palette.ink)
-            Text("予定の完了時に「定期予定として登録」を選ぶと、\n指定した周期で自動的に次回予定が作成されます。")
-                .font(.system(size: 14))
-                .foregroundStyle(Palette.inkSoft)
-                .multilineTextAlignment(.center)
-            Spacer()
+            Text("次回発生日になると自動で完了して、新しい予定が作成されます")
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.inkFaint)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
+        .padding(.top, 14)
+        .padding(.bottom, 8)
     }
 
     // MARK: - List
 
     private var list: some View {
         List {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("毎月のサブスクなど、自動で繰り返す予定の一覧です")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Palette.ink)
-                Text("次回発生日になると自動で完了して、新しい予定が作成されます")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Palette.inkFaint)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
-
             ForEach(recurringEvents) { event in
                 NavigationLink {
                     EventCreatorView(editingRecurring: event)
@@ -124,7 +118,7 @@ struct RecurringCardView: View {
     private var cycleText: String {
         guard let months = event.recurringIntervalMonths,
               let day = event.recurringAnchorDay else { return "—" }
-        return "\(months)ヶ月ごと · \(day)日"
+        return "\(CycleUnit.intervalLabel(months: months))ごと · \(day)日"
     }
 
     private var nextDateText: String {

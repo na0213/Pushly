@@ -5,14 +5,13 @@ import UserNotifications
 
 enum DataEraser {
     /// すべてのユーザーデータを削除する（予定・カテゴリ・通知ルール・画像）
-    /// iCloud 同期経由でクラウド上のデータも削除される
     @MainActor
     static func eraseAllData(context: ModelContext) {
         // 通知をすべてキャンセル
         UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
 
-        // 各レコードを個別に削除（CloudKit へ削除イベントを発行させるため）
+        // 各レコードを個別に削除（関連データの整合性を保つため）
         if let events = try? context.fetch(FetchDescriptor<Event>()) {
             for event in events { context.delete(event) }
         }

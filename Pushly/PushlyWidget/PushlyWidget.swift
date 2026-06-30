@@ -111,12 +111,17 @@ struct PushlyWidgetEntryView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
 
-                if daysLeft == 0 {
-                    Text("今日")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                } else if daysLeft > 0 {
-                    Text("あと\(daysLeft)日")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                HStack(spacing: 4) {
+                    Text(event.scheduledDateShort)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    if daysLeft == 0 {
+                        Text("今日")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                    } else if daysLeft > 0 {
+                        Text("あと\(daysLeft)日")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -151,6 +156,11 @@ struct PushlyWidgetEntryView: View {
                         .lineLimit(2)
 
                     Spacer(minLength: 2)
+
+                    Text(event.scheduledDateLabel)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(WidgetColors.inkSoft)
+                        .lineLimit(1)
 
                     HStack(alignment: .lastTextBaseline, spacing: 2) {
                         Text(countdownLabel)

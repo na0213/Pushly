@@ -50,17 +50,28 @@ final class Event {
     @Attribute(.externalStorage)
     var imageData3: Data?
 
+    @Attribute(.externalStorage)
+    var imageData4: Data?
+
+    @Attribute(.externalStorage)
+    var imageData5: Data?
+
+    /// 1 イベントあたりに保存できる画像の最大枚数（スロット数と一致させる）
+    static let maxImageSlots = 5
+
     /// 全画像をスロット順で配列化（nil は除外）
     var allImages: [Data] {
-        [imageData, imageData2, imageData3].compactMap { $0 }
+        [imageData, imageData2, imageData3, imageData4, imageData5].compactMap { $0 }
     }
 
-    /// 配列を3スロットに書き戻す
+    /// 配列を画像スロットに書き戻す（上限を超えた分は切り捨て）
     func setImages(_ images: [Data]) {
-        let slots = images.prefix(3)
-        imageData = slots.count > 0 ? slots[slots.index(slots.startIndex, offsetBy: 0)] : nil
-        imageData2 = slots.count > 1 ? slots[slots.index(slots.startIndex, offsetBy: 1)] : nil
-        imageData3 = slots.count > 2 ? slots[slots.index(slots.startIndex, offsetBy: 2)] : nil
+        let slots = Array(images.prefix(Self.maxImageSlots))
+        imageData = slots.count > 0 ? slots[0] : nil
+        imageData2 = slots.count > 1 ? slots[1] : nil
+        imageData3 = slots.count > 2 ? slots[2] : nil
+        imageData4 = slots.count > 3 ? slots[3] : nil
+        imageData5 = slots.count > 4 ? slots[4] : nil
     }
 
     var category: Category?

@@ -32,7 +32,9 @@ enum RecurringScheduler {
             )
             guard let recurringEvents = try? context.fetch(descriptor) else { break }
 
-            let due = recurringEvents.filter { cal.startOfDay(for: $0.scheduledDate) <= today }
+            // 当日に advance すると、その日の通知発火時刻より前の起動/復帰で
+            // 現サイクルの通知候補が消える。予定日の翌日以降にだけ次回へ進める。
+            let due = recurringEvents.filter { cal.startOfDay(for: $0.scheduledDate) < today }
             if due.isEmpty { break }
 
             for event in due {
@@ -59,7 +61,7 @@ enum RecurringScheduler {
     private static func advance(event: Event, context: ModelContext) {
         let originalDate = event.scheduledDate
 
-        // CloudKit 同期経由で他端末が既にこのイベントを advance 済みかチェック。
+        // 既にこのイベントを advance 済みかチェック。
         // 既に successor (recurringSourceID == event.id の .recurring) があれば、
         // 二重作成を防ぐためローカルの event だけ .completed にして終了。
         if hasSuccessorRecurring(for: event, in: context) {
@@ -119,7 +121,7 @@ enum RecurringScheduler {
     }
 
     /// 指定イベントの「後継」になる .recurring が既に存在するか。
-    /// CloudKit 同期経由で他端末が処理済みのケースを検出するために使う。
+    /// 重複した後継定期予定があるケースを検出するために使う。
     @MainActor
     private static func hasSuccessorRecurring(for event: Event, in context: ModelContext) -> Bool {
         let eventID = event.id
@@ -134,7 +136,7 @@ enum RecurringScheduler {
 
     /// 同名・同カテゴリの .recurring が重複していた場合に1件残して削除する。
     ///
-    /// 複数端末で CloudKit 同期前に同時に advance が走るレースで稀に発生しうる。
+    /// 何らかの理由で同じ定期予定が重複した場合の最終的な「お掃除」役割を担う。
     /// 起動時の3秒遅延ガードと併用して、最終的な「お掃除」役割を担う。
     /// 残すのは scheduledDate が最も早い1件 (= 最新サイクル)。
     @MainActor

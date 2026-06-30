@@ -3,11 +3,29 @@ import SwiftData
 
 struct HistoryView: View {
     @Query(sort: \Category.sortOrder) private var categories: [Category]
+    @Query(filter: #Predicate<Event> { $0.statusRaw == "completed" })
+    private var completedEvents: [Event]
 
     @State private var currentMode: HistoryMode = .timeline
     @State private var selectedCategoryID: UUID?
     @State private var searchText = ""
     @State private var showSearch = false
+
+    /// タイムライン・予定別ともに同じ抽出条件なので、空判定は親でまとめて行う。
+    private var isEmpty: Bool {
+        let query = searchText.lowercased()
+        return !completedEvents.contains { event in
+            if let selectedCategoryID, event.category?.id != selectedCategoryID {
+                return false
+            }
+            if !query.isEmpty {
+                let matchesName = event.name.lowercased().contains(query)
+                let matchesCategory = event.category?.name.lowercased().contains(query) ?? false
+                if !matchesName && !matchesCategory { return false }
+            }
+            return true
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -59,14 +77,25 @@ struct HistoryView: View {
                         .padding(.top, 14)
                         .padding(.bottom, 12)
 
-                    Group {
-                        switch currentMode {
-                        case .timeline:
-                            HistoryTimelineView(selectedCategoryID: selectedCategoryID, searchText: searchText)
-                        case .series:
-                            HistoryGroupedView(selectedCategoryID: selectedCategoryID, searchText: searchText)
+                    if isEmpty {
+                        Spacer()
+                    } else {
+                        Group {
+                            switch currentMode {
+                            case .timeline:
+                                HistoryTimelineView(selectedCategoryID: selectedCategoryID, searchText: searchText)
+                            case .series:
+                                HistoryGroupedView(selectedCategoryID: selectedCategoryID, searchText: searchText)
+                            }
                         }
                     }
+                }
+
+                if isEmpty {
+                    EmptyStateView(
+                        title: "履歴はまだありません",
+                        message: "完了した予定がここに表示されます"
+                    )
                 }
             }
             .toolbar(.hidden, for: .navigationBar)

@@ -22,10 +22,7 @@ struct PushlyApp: App {
         ])
         let modelConfiguration = ModelConfiguration(
             schema: schema,
-            isStoredInMemoryOnly: false,
-            // entitlements で宣言された iCloud コンテナを自動使用（ID をコードに直書きしない）。
-            // コンテナの選択・切り替えは Xcode の Signing & Capabilities 側で一元管理する。
-            cloudKitDatabase: .automatic
+            isStoredInMemoryOnly: false
         )
 
         do {
@@ -56,8 +53,8 @@ struct PushlyApp: App {
                     await PremiumStore.shared.loadProduct()
                     await PremiumStore.shared.checkEntitlement()
 
-                    // 起動時に定期予定を処理する前に、CloudKit 同期を待つ (約3秒)。
-                    // 複数端末で同時に処理が走るレース状態を緩和するため。
+                    // 起動直後は SwiftData の初期化と画面描画を優先し、
+                    // 少し遅らせて定期予定の処理と通知再登録を行う。
                     try? await Task.sleep(for: .seconds(3))
                     RecurringScheduler.processRecurringEvents(context: sharedModelContainer.mainContext)
                     deduplicateCategories(context: sharedModelContainer.mainContext)

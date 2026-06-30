@@ -4,8 +4,36 @@ import SwiftData
 enum CompletionChoice {
     case createNext
     case elapsedNotification(intervalMonths: Int)
-    case registerAsRecurring(intervalMonths: Int, anchorDay: Int)
     case justFinish
+}
+
+/// 期間の単位。経過通知・定期予定の周期入力で「ヶ月／年」を切り替える。
+/// データモデル側は一貫して「月数」で保持し、UI 表示のときだけこの単位で見せる。
+enum CycleUnit: String, CaseIterable, Identifiable {
+    case month
+    case year
+
+    var id: String { rawValue }
+    var label: String { self == .month ? "ヶ月" : "年" }
+
+    /// この単位の表示値を月数に換算する（年 → ×12）。
+    func months(for value: Int) -> Int {
+        self == .year ? value * 12 : value
+    }
+
+    /// 月数を「表示値 + 単位」に分解する。12 の倍数なら年単位に寄せる。
+    static func decompose(months: Int) -> (value: Int, unit: CycleUnit) {
+        if months >= 12 && months % 12 == 0 {
+            return (months / 12, .year)
+        }
+        return (months, .month)
+    }
+
+    /// 月数を「3年」「5ヶ月」のような表示文字列にする。
+    static func intervalLabel(months: Int) -> String {
+        let (value, unit) = decompose(months: months)
+        return "\(value)\(unit.label)"
+    }
 }
 
 struct CompletionSheet: View {
@@ -14,22 +42,12 @@ struct CompletionSheet: View {
 
     @State private var expanded: Section = .none
     @State private var elapsedMonths = 3
-    @State private var recurringMonths = 1
-    @State private var recurringAnchorDay: Int
+    @State private var elapsedUnit: CycleUnit = .month
 
     private let monthsRange = Array(1...12)
-    private let daysRange = Array(1...31)
     private let accentColor = Color(red: 0.420, green: 0.373, blue: 0.722)
 
-    enum Section { case none, elapsed, recurring }
-
-    init(event: Event, onChoose: @escaping (CompletionChoice) -> Void) {
-        self.event = event
-        self.onChoose = onChoose
-        // 発生日のデフォルトは今日の日
-        let day = Calendar.current.component(.day, from: .now)
-        _recurringAnchorDay = State(initialValue: day)
-    }
+    enum Section { case none, elapsed }
 
     var body: some View {
         ScrollView {
@@ -69,25 +87,9 @@ struct CompletionSheet: View {
                         }
                     }
 
-                    // 03 定期予定として登録
-                    if expanded == .recurring {
-                        recurringCard
-                    } else {
-                        CompletionOptionCard(
-                            number: "03",
-                            title: "定期予定として登録",
-                            description: "〇ヶ月ごと自動で次回予定を作成します",
-                            accentColor: accentColor
-                        ) {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                expanded = .recurring
-                            }
-                        }
-                    }
-
-                    // 04 何もせず終了
+                    // 03 何もせず終了
                     CompletionOptionCard(
-                        number: "04",
+                        number: "03",
                         title: "何もせず終了",
                         description: "履歴に保存して通知はしません",
                         accentColor: accentColor
@@ -104,7 +106,9 @@ struct CompletionSheet: View {
     // MARK: - 02 経過通知カード
 
     private var elapsedNotificationDateText: String {
-        let date = Calendar.current.date(byAdding: .month, value: elapsedMonths, to: .now) ?? .now
+        let baseDate = min(event.scheduledDate, .now)
+        let months = elapsedUnit.months(for: elapsedMonths)
+        let date = Calendar.current.date(byAdding: .month, value: months, to: baseDate) ?? baseDate
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "ja_JP")
         formatter.dateFormat = "yyyy年M月d日"
@@ -132,7 +136,8 @@ struct CompletionSheet: View {
 
             HStack(spacing: 8) {
                 monthPicker(selection: $elapsedMonths)
-                Text("ヶ月後")
+                unitPicker(selection: $elapsedUnit)
+                Text("後")
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.ink)
                 Spacer()
@@ -142,7 +147,7 @@ struct CompletionSheet: View {
             }
 
             Button {
-                onChoose(.elapsedNotification(intervalMonths: elapsedMonths))
+                onChoose(.elapsedNotification(intervalMonths: elapsedUnit.months(for: elapsedMonths)))
             } label: {
                 Text("通知ありで保存")
                     .font(.system(size: 14, weight: .semibold))
@@ -156,83 +161,6 @@ struct CompletionSheet: View {
         }
         .padding(16)
         .cardStyle()
-    }
-
-    // MARK: - 03 定期予定カード
-
-    private var nextRecurringDateText: String {
-        let date = computedNextRecurringDate()
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ja_JP")
-        formatter.dateFormat = "yyyy年M月d日"
-        return formatter.string(from: date)
-    }
-
-    private var recurringCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                Text("03")
-                    .font(.system(size: 20, weight: .bold, design: .monospaced))
-                    .foregroundStyle(accentColor)
-                    .frame(width: 36)
-
-                Text("定期予定として登録")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.ink)
-
-                Spacer()
-            }
-
-            Text("指定した周期で自動的に次回予定を作成します")
-                .font(.caption)
-                .foregroundStyle(Palette.inkSoft)
-
-            HStack(spacing: 8) {
-                monthPicker(selection: $recurringMonths)
-                Text("ヶ月ごと")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.ink)
-
-                dayPicker(selection: $recurringAnchorDay)
-                Text("日")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.ink)
-
-                Spacer()
-            }
-
-            Text("次回: \(nextRecurringDateText)")
-                .font(.system(size: 12))
-                .foregroundStyle(Palette.inkSoft)
-
-            Button {
-                onChoose(.registerAsRecurring(
-                    intervalMonths: recurringMonths,
-                    anchorDay: recurringAnchorDay
-                ))
-            } label: {
-                Text("定期予定として登録")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(Palette.ink)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(16)
-        .cardStyle()
-    }
-
-    private func computedNextRecurringDate() -> Date {
-        let cal = Calendar.current
-        guard let advanced = cal.date(byAdding: .month, value: recurringMonths, to: .now) else { return .now }
-        var comps = cal.dateComponents([.year, .month], from: advanced)
-        // 月末を超える日は月末日にフォールバック
-        let maxDay = cal.range(of: .day, in: .month, for: advanced)?.count ?? 31
-        comps.day = min(recurringAnchorDay, maxDay)
-        return cal.date(from: comps) ?? advanced
     }
 
     // MARK: - Helpers
@@ -262,16 +190,16 @@ struct CompletionSheet: View {
     }
 
     @ViewBuilder
-    private func dayPicker(selection: Binding<Int>) -> some View {
+    private func unitPicker(selection: Binding<CycleUnit>) -> some View {
         Menu {
             Picker("", selection: selection) {
-                ForEach(daysRange, id: \.self) { day in
-                    Text("\(day)").tag(day)
+                ForEach(CycleUnit.allCases) { unit in
+                    Text(unit.label).tag(unit)
                 }
             }
         } label: {
             HStack(spacing: 4) {
-                Text("\(selection.wrappedValue)")
+                Text(selection.wrappedValue.label)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                 Image(systemName: "chevron.up.chevron.down")
@@ -284,6 +212,7 @@ struct CompletionSheet: View {
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
     }
+
 }
 
 // MARK: - CompletionOptionCard

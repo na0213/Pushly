@@ -62,52 +62,46 @@ struct HistoryGroupedView: View {
     @State private var showPremiumPrompt = false
 
     var body: some View {
-        Group {
-            if groups.isEmpty {
-                emptyState
-            } else {
-                List {
-                    ForEach(groups, id: \.key) { group in
-                        Group {
-                            if premiumStore.isUnlocked {
-                                NavigationLink {
-                                    SeriesDetailView(
-                                        seriesID: group.seriesID,
-                                        seriesName: group.name,
-                                        categoryID: group.categoryID
-                                    )
-                                } label: {
-                                    GroupedCardView(group: group)
-                                }
-                            } else {
-                                Button {
-                                    showPremiumPrompt = true
-                                } label: {
-                                    GroupedCardView(group: group)
-                                }
-                                .buttonStyle(.plain)
-                            }
+        List {
+            ForEach(groups, id: \.key) { group in
+                Group {
+                    if premiumStore.isUnlocked {
+                        NavigationLink {
+                            SeriesDetailView(
+                                seriesID: group.seriesID,
+                                seriesName: group.name,
+                                categoryID: group.categoryID
+                            )
+                        } label: {
+                            GroupedCardView(group: group)
                         }
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
-                                groupToDelete = group
-                            } label: {
-                                Label("削除", systemImage: "trash")
-                            }
+                    } else {
+                        Button {
+                            showPremiumPrompt = true
+                        } label: {
+                            GroupedCardView(group: group)
                         }
+                        .buttonStyle(.plain)
                     }
-                    Color.clear
-                        .frame(height: 80)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button(role: .destructive) {
+                        groupToDelete = group
+                    } label: {
+                        Label("削除", systemImage: "trash")
+                    }
+                }
             }
+            Color.clear
+                .frame(height: 80)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .alert("プレミアム機能です", isPresented: $showPremiumPrompt) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -148,18 +142,6 @@ struct HistoryGroupedView: View {
         Task { await NotificationPlanner.rebuild(context: modelContext) }
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 10) {
-            Spacer()
-            Text("履歴はまだありません")
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
-                .foregroundStyle(Palette.ink)
-            Text("完了した予定がここに表示されます")
-                .font(.system(size: 13))
-                .foregroundStyle(Palette.inkSoft)
-            Spacer()
-        }
-    }
 }
 
 // MARK: - EventGroup

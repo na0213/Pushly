@@ -16,17 +16,13 @@ final class PremiumStore {
     #else
     private(set) var isUnlocked: Bool = false
     #endif
-    /// 買い切りを購入済みか（最上位プラン）
+    /// 買い切りを購入済みか
     private(set) var isLifetime: Bool = false
-    /// サブスクリプションが有効か
-    private(set) var isSubscribed: Bool = false
     private(set) var lifetimeProduct: Product?
-    private(set) var monthlyProduct: Product?
     private(set) var isPurchasing: Bool = false
     private(set) var errorMessage: String?
 
     static let lifetimeProductID = "com.natomi.pushly.premium"
-    static let monthlyProductID = "com.natomi.pushly.premium.monthly"
 
     private var updateTask: Task<Void, Never>?
 
@@ -52,14 +48,8 @@ final class PremiumStore {
 
     func loadProduct() async {
         do {
-            let products = try await Product.products(for: [Self.lifetimeProductID, Self.monthlyProductID])
-            for product in products {
-                if product.id == Self.lifetimeProductID {
-                    lifetimeProduct = product
-                } else if product.id == Self.monthlyProductID {
-                    monthlyProduct = product
-                }
-            }
+            let products = try await Product.products(for: [Self.lifetimeProductID])
+            lifetimeProduct = products.first { $0.id == Self.lifetimeProductID }
         } catch {
             errorMessage = "製品情報の取得に失敗しました"
         }
@@ -73,18 +63,11 @@ final class PremiumStore {
 
     private func refreshEntitlement() async {
         var lifetimeSeen = false
-        var subscribed = false
         for await result in Transaction.currentEntitlements {
             if case .verified(let transaction) = result {
                 // 買い切り：取り消されていなければ有効
                 if transaction.productID == Self.lifetimeProductID && transaction.revocationDate == nil {
                     lifetimeSeen = true
-                }
-                // 月額：取り消されておらず有効期限内なら有効
-                if transaction.productID == Self.monthlyProductID && transaction.revocationDate == nil {
-                    if let expirationDate = transaction.expirationDate, expirationDate > .now {
-                        subscribed = true
-                    }
                 }
             }
         }
@@ -93,8 +76,6 @@ final class PremiumStore {
         // ここで true→false に倒すと購入済みユーザーが再ロックされてしまうため。
         // 取り消しの反映は Transaction.updates 経由の handleRevocation でのみ行う。
         if lifetimeSeen { isLifetime = true }
-        // サブスクは期限ベースで自然に失効するため毎回再計算してよい。
-        isSubscribed = subscribed
         updateUnlockState()
     }
 
@@ -106,14 +87,6 @@ final class PremiumStore {
             isLifetime = true
         }
 
-        if transaction.productID == Self.monthlyProductID {
-            if let expirationDate = transaction.expirationDate {
-                if expirationDate > .now { isSubscribed = true }
-            } else {
-                isSubscribed = true
-            }
-        }
-
         updateUnlockState()
     }
 
@@ -121,9 +94,6 @@ final class PremiumStore {
     private func handleRevocation(_ transaction: Transaction) {
         if transaction.productID == Self.lifetimeProductID {
             isLifetime = false
-        }
-        if transaction.productID == Self.monthlyProductID {
-            isSubscribed = false
         }
         updateUnlockState()
     }
@@ -133,7 +103,7 @@ final class PremiumStore {
         // 隠しスイッチが ON のときだけ未購入をシミュレート。通常は従来どおり全解放。
         isUnlocked = debugSimulateUnpurchased ? false : true
         #else
-        isUnlocked = isLifetime || isSubscribed
+        isUnlocked = isLifetime
         #endif
     }
 
@@ -141,10 +111,6 @@ final class PremiumStore {
 
     func purchaseLifetime() async {
         await purchase(product: lifetimeProduct)
-    }
-
-    func purchaseMonthly() async {
-        await purchase(product: monthlyProduct)
     }
 
     private func purchase(product: Product?) async {
