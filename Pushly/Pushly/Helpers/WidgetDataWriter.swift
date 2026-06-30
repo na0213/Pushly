@@ -6,10 +6,11 @@ enum WidgetDataWriter {
     /// 現在の scheduled イベントから直近のものを書き出し、Widget をリロードする
     @MainActor
     static func updateSnapshot(context: ModelContext) {
-        // ウィジェットは無料機能のため、課金状態に関わらず直近の予定を書き出す
+        // ウィジェットは無料機能のため、課金状態に関わらず直近の予定を書き出す。
+        // ホーム画面と同じく scheduled（単発）と recurring（定期予定の次回）の両方を対象にする。
         let now = Calendar.current.startOfDay(for: .now)
         var descriptor = FetchDescriptor<Event>(
-            predicate: #Predicate { $0.statusRaw == "scheduled" }
+            predicate: #Predicate { $0.statusRaw == "scheduled" || $0.statusRaw == "recurring" }
         )
         descriptor.sortBy = [SortDescriptor(\Event.scheduledDate)]
 

@@ -111,18 +111,15 @@ struct PushlyListWidgetEntryView: View {
                 .fill(Color(hex: event.categoryHexColor) ?? .gray)
                 .frame(width: 3, height: 32)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(event.categoryName)
+            VStack(alignment: .leading, spacing: 2) {
+                // カテゴリと日付を1行にまとめ、行を増やさず日付を表示する
+                Text("\(event.categoryName)・\(event.scheduledDateLabel)")
                     .font(.system(size: 9, weight: .medium))
                     .foregroundStyle(ListWidgetColors.inkSoft)
                     .lineLimit(1)
                 Text(event.name)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(ListWidgetColors.ink)
-                    .lineLimit(1)
-                Text(event.scheduledDateLabel)
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(ListWidgetColors.inkSoft)
                     .lineLimit(1)
             }
             .padding(.leading, 8)
