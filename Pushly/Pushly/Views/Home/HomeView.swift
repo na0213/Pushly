@@ -191,8 +191,6 @@ struct HomeView: View {
 
     // MARK: - Event List
 
-    private static let compactRingThreshold = 5
-
     private var pastEvents: [Event] {
         filteredEvents.filter { $0.scheduledDate.daysFromNow < 0 }
     }
@@ -211,7 +209,7 @@ struct HomeView: View {
         case todayHeader
         case todayEvent(Event)
         case monthHeader(key: String, text: String)
-        case event(event: Event, style: EventCardView.DisplayStyle)
+        case event(Event)
 
         var id: String {
             switch self {
@@ -220,7 +218,7 @@ struct HomeView: View {
             case .todayHeader: return "today-header"
             case .todayEvent(let e): return "today-\(e.id.uuidString)"
             case .monthHeader(let key, _): return "month-\(key)"
-            case .event(let e, _): return "event-\(e.id.uuidString)"
+            case .event(let e): return "event-\(e.id.uuidString)"
             }
         }
     }
@@ -248,13 +246,10 @@ struct HomeView: View {
 
         // 月別の今後
         let groups = monthGroups(for: futureEvents)
-        var futureIndex = 0
         for group in groups {
             items.append(.monthHeader(key: group.key, text: monthHeaderText(for: group.key)))
             for event in group.events {
-                let style: EventCardView.DisplayStyle = futureIndex < Self.compactRingThreshold ? .ring : .dot
-                items.append(.event(event: event, style: style))
-                futureIndex += 1
+                items.append(.event(event))
             }
         }
 
@@ -342,11 +337,11 @@ struct HomeView: View {
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 10, leading: 24, bottom: 2, trailing: 20))
 
-                case .event(let event, let style):
+                case .event(let event):
                     NavigationLink {
                         EventDetailView(event: event)
                     } label: {
-                        EventCardView(event: event, displayStyle: style)
+                        EventCardView(event: event)
                     }
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -465,18 +460,22 @@ struct RecurringBadge: View {
 
 // MARK: - Cycle Progress
 
+/// リングが埋まり始める残り日数。
+/// 予定日まで残りこの日数を切るとリングに色がつき、当日に向かって伸びていく。
+/// それより先の予定はリングが進まず、灰色の輪のままで「まだ先」であることを示す。
+///
+/// 予定の種類によらず全予定で同じ窓を使う。予定ごとに窓が変わると、
+/// 設定 > 外観の「リングの見かた」の説明と食い違う予定が生まれるため。
+/// 値は通知プリセット「1ヶ月前」(NotificationTiming.monthBefore = 30日) と揃えてあり、
+/// 「リングに色がつく = 最初の通知が飛ぶ時期に入った」と読めるようにしている。
+private let ringFillWindowDays: Double = 30.0
+
 /// scheduledDate に近づくほど 0→1 に埋まる進捗。
-/// reminderIntervalMonths があればそれを 1 サイクル分とみなし、なければ 30 日基準。
+/// 残り ringFillWindowDays 日を切ってから当日に向けて伸びる。
 func cycleProgress(for event: Event) -> Double {
-    let totalDays: Double
-    if let months = event.reminderIntervalMonths, months > 0 {
-        totalDays = Double(months) * 30.0
-    } else {
-        totalDays = 30.0
-    }
     let days = Double(event.scheduledDate.daysFromNow)
     if days <= 0 { return 1.0 }
-    let progress = 1.0 - (days / totalDays)
+    let progress = 1.0 - (days / ringFillWindowDays)
     return max(0.0, min(1.0, progress))
 }
 
@@ -495,7 +494,7 @@ struct CycleProgressRing<Center: View>: View {
             Circle()
                 .stroke(trackColor, lineWidth: lineWidth)
             Circle()
-                .trim(from: 0, to: max(0.001, progress))
+                .trim(from: 0, to: progress)
                 .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             center()
@@ -626,17 +625,12 @@ struct FeaturedEventCard: View {
 
 // MARK: - EventCardView
 
+/// 今後の予定（scheduledDate が明日以降）の1行。
+/// 過去・当日の予定は FeaturedEventCard が担当するため、ここでは扱わない。
 struct EventCardView: View {
-    enum DisplayStyle {
-        case ring  // 上位行：小さなリング + 数字
-        case dot   // 下位行：左にカラードット、右に数字のみ
-    }
-
     let event: Event
-    var displayStyle: DisplayStyle = .ring
 
     private var daysLeft: Int { event.scheduledDate.daysFromNow }
-    private var isPast: Bool { daysLeft < 0 }
     private var isRecurring: Bool { event.status == .recurring }
 
     private var accentColor: Color {
@@ -657,21 +651,9 @@ struct EventCardView: View {
                         RecurringBadge()
                     }
                 }
-                HStack(spacing: 6) {
-                    Text(event.scheduledDate.formattedYMD())
-                        .font(.system(size: 12))
-                        .foregroundStyle(Palette.inkSoft)
-
-                    if isPast {
-                        Text("経過")
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .foregroundStyle(accentColor)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(accentColor.opacity(0.12))
-                            .clipShape(Capsule())
-                    }
-                }
+                Text(event.scheduledDate.formattedYMD())
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.inkSoft)
             }
 
             Spacer()
@@ -685,44 +667,23 @@ struct EventCardView: View {
         .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
     }
 
-    @ViewBuilder
     private var leadingAccessory: some View {
-        switch displayStyle {
-        case .ring:
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(accentColor)
-                .frame(width: 3, height: 36)
-        case .dot:
-            Circle()
-                .fill(accentColor)
-                .frame(width: 10, height: 10)
-        }
+        RoundedRectangle(cornerRadius: 2, style: .continuous)
+            .fill(accentColor)
+            .frame(width: 3, height: 36)
     }
 
-    @ViewBuilder
     private var trailingAccessory: some View {
-        switch displayStyle {
-        case .ring:
-            CycleProgressRing(
-                progress: cycleProgress(for: event),
-                color: accentColor,
-                trackColor: Palette.line,
-                lineWidth: 2.5,
-                size: 44
-            ) {
-                Text("\(abs(daysLeft))")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundStyle(Palette.ink)
-            }
-        case .dot:
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text("\(abs(daysLeft))")
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                    .foregroundStyle(Palette.ink)
-                Text(isPast ? "ago" : "d")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Palette.inkFaint)
-            }
+        CycleProgressRing(
+            progress: cycleProgress(for: event),
+            color: accentColor,
+            trackColor: Palette.line,
+            lineWidth: 2.5,
+            size: 44
+        ) {
+            Text("\(abs(daysLeft))")
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .foregroundStyle(Palette.ink)
         }
     }
 }

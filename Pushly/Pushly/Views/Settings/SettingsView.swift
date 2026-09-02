@@ -181,6 +181,29 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
+
+                Divider().padding(.leading, 48)
+
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "circle.dashed")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Palette.inkSoft)
+                        .frame(width: 28)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("リングの見かた")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Palette.ink)
+                        Text("予定日まで30日を切ると、一覧の丸いリングに色がつき、当日に近づくほど伸びていきます。それより先の予定は、リングは進みません。")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Palette.inkSoft)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
             }
             .background(Palette.surface)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -371,7 +394,7 @@ struct SettingsView: View {
                     Text("あなたのデータは、あなたのもの")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Palette.ink)
-                    Text("予定や画像は、あなたの端末とiCloud（個人領域）にだけ保存されます。外部サーバーには一切送信しません。広告もトラッキングもありません。")
+                    Text("予定や画像は、あなたの端末内にだけ保存されます。外部サーバーには一切送信しません。広告もトラッキングもありません。")
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)

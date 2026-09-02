@@ -66,7 +66,8 @@ enum RecurringScheduler {
         // 二重作成を防ぐためローカルの event だけ .completed にして終了。
         if hasSuccessorRecurring(for: event, in: context) {
             #if DEBUG
-            print("[Pushly] RecurringScheduler: skip duplicate advance for '\(event.name)' (successor exists)")
+            // 予定名は個人情報なので出さず、ID の先頭だけで追跡する
+            print("[Pushly] RecurringScheduler: skip duplicate advance for \(event.id.uuidString.prefix(8)) (successor exists)")
             #endif
             event.status = .completed
             event.completedAt = originalDate
@@ -165,7 +166,8 @@ enum RecurringScheduler {
                 didChange = true
             }
             #if DEBUG
-            print("[Pushly] dedup recurring: kept '\(sorted.first?.name ?? "")' x1, removed \(toDelete.count)")
+            // 予定名は個人情報なので出さず、件数だけを記録する
+            print("[Pushly] dedup recurring: kept 1, removed \(toDelete.count)")
             #endif
         }
 
