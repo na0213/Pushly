@@ -1072,7 +1072,7 @@ struct EventCreatorView: View {
             event.amount = amount
             event.notifyHour = h
             event.notifyMinute = m
-            event.setImages(premiumStore.isUnlocked ? imageDatas : [])
+            event.applyEditedImages(imageDatas, isPremium: premiumStore.isUnlocked)
 
             if let existing = event.notificationRules {
                 for rule in existing { modelContext.delete(rule) }
@@ -1102,7 +1102,7 @@ struct EventCreatorView: View {
             event.amount = amount
             event.notifyHour = h
             event.notifyMinute = m
-            event.setImages(premiumStore.isUnlocked ? imageDatas : [])
+            event.applyEditedImages(imageDatas, isPremium: premiumStore.isUnlocked)
             if isNewRecurring {
                 // 最初から定期予定として作成。anchorDay は選んだ次回予定日の「日」から導出。
                 event.status = .recurring
@@ -1133,7 +1133,7 @@ struct EventCreatorView: View {
             event.notifyMinute = m
             event.recurringIntervalMonths = effectiveIntervalMonths
             event.recurringAnchorDay = cycleAnchorDay
-            event.setImages(premiumStore.isUnlocked ? imageDatas : [])
+            event.applyEditedImages(imageDatas, isPremium: premiumStore.isUnlocked)
 
             // リネームを同シリーズ全体に反映（過去履歴・次回予定も新しい名前に統一）。
             if let seriesID = event.seriesID {
@@ -1166,7 +1166,7 @@ struct EventCreatorView: View {
             event.amount = amount
             event.notifyHour = h
             event.notifyMinute = m
-            event.setImages(premiumStore.isUnlocked ? imageDatas : [])
+            event.applyEditedImages(imageDatas, isPremium: premiumStore.isUnlocked)
 
             let effectiveDate = combinedDate(scheduledDate, hour: h, minute: m)
             event.scheduledDate = effectiveDate          // ユーザーが選んだ次回予定日

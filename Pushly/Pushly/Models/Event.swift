@@ -74,6 +74,16 @@ final class Event {
         imageData5 = slots.count > 4 ? slots[4] : nil
     }
 
+    /// 作成・編集画面で選んだ画像を反映する。
+    ///
+    /// Premium が無いときは画像に触れない（増やせないが、消しもしない）。
+    /// 機種変更でバックアップから復元した直後など、購入済みでも Premium がまだ
+    /// 反映されていないことがあり、そこで空に書き換えると画像が失われるため。
+    func applyEditedImages(_ images: [Data], isPremium: Bool) {
+        guard isPremium else { return }
+        setImages(images)
+    }
+
     var category: Category?
     var template: Template?
 
