@@ -194,7 +194,7 @@ struct SettingsView: View {
                         Text("リングの見かた")
                             .font(.system(size: 15))
                             .foregroundStyle(Palette.ink)
-                        Text("予定日まで30日を切ると、一覧の丸いリングに色がつき、当日に近づくほど伸びていきます。それより先の予定は、リングは進みません。")
+                        Text("予定日まで30日を切ると、一覧の丸いリングに色がつき、当日に近づくほど伸びていきます。30日以上先の予定では、まだ色はつきません。")
                             .font(.system(size: 12))
                             .foregroundStyle(Palette.inkSoft)
                             .fixedSize(horizontal: false, vertical: true)
