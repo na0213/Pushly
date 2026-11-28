@@ -146,9 +146,14 @@ struct SeriesDetailView: View {
             Button("完全に削除", role: .destructive) { performSeriesDelete() }
             Button("キャンセル", role: .cancel) {}
         } message: {
-            Text("「\(seriesName)」のすべての履歴（\(completedCount)件）を削除します。完全に削除されて復元できません。")
+            if hasActiveUpcoming {
+                Text("「\(seriesName)」のすべての履歴（\(completedCount)件）を削除します。完全に削除されて復元できません（これからの予定は残ります）。")
+            } else {
+                Text("「\(seriesName)」のすべての履歴（\(completedCount)件）を削除します。完全に削除されて復元できません。")
+            }
         }
-        .onChange(of: seriesEvents.count) { _, newCount in
+        // これからの予定が残っていても、見せる履歴が無くなったら一覧に戻る
+        .onChange(of: completedCount) { _, newCount in
             if newCount == 0 { dismiss() }
         }
     }
@@ -511,8 +516,11 @@ struct SeriesDetailView: View {
 
     // MARK: - 7. Delete
 
+    /// 完了済みの履歴だけを削除する。
+    /// 同じシリーズの「これからの予定」（.scheduled / .recurring）まで消すと、
+    /// 確認文に無い予定が消えて以後の通知も止まるため、対象に含めない。
     private func performSeriesDelete() {
-        for event in seriesEvents {
+        for event in completedEvents {
             modelContext.delete(event)
         }
         try? modelContext.save()
