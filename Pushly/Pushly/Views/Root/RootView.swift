@@ -6,8 +6,12 @@ struct RootView: View {
     @State private var selectedTab: AppTab = .home
     @State private var keyboardVisible = false
     @State private var notificationOpenedEvent: Event?
+    /// アップデート後に1回だけ出すお知らせ
+    @State private var pendingNotice: AppNotice?
 
     private let coordinator = NotificationCoordinator.shared
+    /// 起動してから、お知らせを出すまでの間。予定の一覧が見えてから出す。
+    private let noticeDelay: Duration = .seconds(1)
 
     var body: some View {
         currentView
@@ -24,7 +28,29 @@ struct RootView: View {
             }
             .onChange(of: coordinator.pendingEventID) { _, newID in
                 guard let id = newID else { return }
-                openEvent(id: id)
+                // シートは同時に1つしか出せない。通知から開いたときは、お知らせを閉じて予定を優先する
+                if pendingNotice != nil {
+                    pendingNotice = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        openEvent(id: id)
+                    }
+                } else {
+                    openEvent(id: id)
+                }
+            }
+            .task {
+                try? await Task.sleep(for: noticeDelay)
+                // 通知から開いた直後は予定を見せたいので、お知らせは次に開いたときに回す
+                guard notificationOpenedEvent == nil, coordinator.pendingEventID == nil else { return }
+                guard let notice = AppNoticeGate.noticeToShow() else { return }
+                // 表示した時点で既読にする（閉じ方によらず、出すのは1回だけ）
+                AppNoticeGate.markSeen(notice)
+                pendingNotice = notice
+            }
+            .sheet(item: $pendingNotice) { notice in
+                AppNoticeSheet(notice: notice) {
+                    pendingNotice = nil
+                }
             }
             .sheet(item: $notificationOpenedEvent) { event in
                 NavigationStack {

@@ -14,6 +14,9 @@ struct PushlyApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     var sharedModelContainer: ModelContainer = {
+        // 新しく入れた人かどうかの判定は、下のデータ移行が起動の記録を書く前に行う。
+        AppNoticeGate.prepareOnLaunch()
+
         let schema = Schema([
             Category.self,
             Template.self,

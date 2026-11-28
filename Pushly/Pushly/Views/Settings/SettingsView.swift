@@ -462,24 +462,35 @@ struct SettingsView: View {
                 .textCase(.uppercase)
                 .padding(.leading, 4)
 
-            HStack {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 16))
-                    .foregroundStyle(Palette.inkSoft)
-                    .frame(width: 28)
+            VStack(spacing: 0) {
+                NavigationLink {
+                    AppNoticeListView()
+                } label: {
+                    settingsRowContent(icon: "megaphone", title: "お知らせ", opensExternally: false)
+                }
+                .buttonStyle(.plain)
 
-                Text("バージョン")
-                    .font(.system(size: 15))
-                    .foregroundStyle(Palette.ink)
+                Divider().padding(.leading, 48)
 
-                Spacer()
+                HStack {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Palette.inkSoft)
+                        .frame(width: 28)
 
-                Text(appVersion)
-                    .font(.system(size: 14))
-                    .foregroundStyle(Palette.inkSoft)
+                    Text("バージョン")
+                        .font(.system(size: 15))
+                        .foregroundStyle(Palette.ink)
+
+                    Spacer()
+
+                    Text(appVersion)
+                        .font(.system(size: 14))
+                        .foregroundStyle(Palette.inkSoft)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
             .background(Palette.surface)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
