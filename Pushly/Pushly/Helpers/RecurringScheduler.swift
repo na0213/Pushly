@@ -14,6 +14,8 @@ import BackgroundTasks
 /// 3. 同設定で新しい .recurring Event を次回発生日 (scheduledDate + intervalMonths の anchorDay) で作成
 /// 4. 月末日を超える場合は月末日にフォールバック (例: 1/31 + 1ヶ月 → 2/28 or 2/29)
 /// 5. 過去日が複数月分溜まっていた場合はループ処理 (最大 100 回まで)
+///
+/// 毎週の予定 (recurringWeekdays あり) は 2〜5 を行わず、`advanceWeekly` で日付だけを進める。
 enum RecurringScheduler {
 
     static let bgTaskIdentifier = "com.natomi.Pushly.recurringRefresh"
@@ -38,7 +40,11 @@ enum RecurringScheduler {
             if due.isEmpty { break }
 
             for event in due {
-                advance(event: event, context: context)
+                if let weekdays = event.recurringWeekdays {
+                    advanceWeekly(event: event, weekdays: weekdays, today: today, context: context)
+                } else {
+                    advance(event: event, context: context)
+                }
             }
             try? context.save()
             iterations += 1
@@ -119,6 +125,59 @@ enum RecurringScheduler {
             }
         }
         // 通知登録は processRecurringEvents 末尾の NotificationPlanner.rebuild が一括で行う。
+    }
+
+    /// 毎週の予定を、今日以降でいちばん近い曜日まで進める。
+    ///
+    /// 月・年単位と違い「完了 + 次回作成」にはせず、同じ Event の日付だけを動かす。
+    /// 毎回作り直すと、履歴を残さない設定でも行が増え続け、画像も毎週複製されるため。
+    /// 通知は曜日固定のくり返しなので、ここで進めなくても鳴り続ける。
+    @MainActor
+    static func advanceWeekly(
+        event: Event,
+        weekdays: WeekdaySet,
+        today: Date,
+        context: ModelContext,
+        calendar: Calendar = .current
+    ) {
+        guard let nextDate = weekdays.nextOccurrence(
+            onOrAfter: today,
+            hour: event.notifyHour,
+            minute: event.notifyMinute,
+            calendar: calendar
+        ) else { return }
+
+        if event.weeklyKeepsHistory {
+            let passed = weekdays.occurrences(
+                from: event.scheduledDate,
+                before: today,
+                hour: event.notifyHour,
+                minute: event.notifyMinute,
+                calendar: calendar
+            )
+            for date in passed {
+                insertWeeklyHistory(of: event, on: date, context: context)
+            }
+        }
+
+        event.scheduledDate = nextDate
+    }
+
+    /// 毎週の予定の過ぎた1回分を、完了済みの履歴として残す。
+    /// 画像は容量が増え続けるため複製しない。
+    @MainActor
+    private static func insertWeeklyHistory(of event: Event, on date: Date, context: ModelContext) {
+        let record = Event(name: event.name, category: event.category, scheduledDate: date)
+        record.status = .completed
+        record.completedAt = date
+        record.memo = event.memo
+        record.urlString = event.urlString
+        record.amount = event.amount
+        record.notifyHour = event.notifyHour
+        record.notifyMinute = event.notifyMinute
+        record.recurringWeekdaysRaw = event.recurringWeekdaysRaw
+        record.seriesID = event.seriesID
+        context.insert(record)
     }
 
     /// 指定イベントの「後継」になる .recurring が既に存在するか。

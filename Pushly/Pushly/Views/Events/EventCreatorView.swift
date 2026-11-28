@@ -43,6 +43,10 @@ struct EventCreatorView: View {
     @State private var cycleAnchorDay: Int = 1
     @State private var initialIntervalMonths: Int = 1
     @State private var initialAnchorDay: Int = 1
+    /// 間隔の単位に「週」を選んでいるか（毎週・曜日固定）
+    @State private var isWeeklyCycle = false
+    @State private var cycleWeekdays: WeekdaySet = []
+    @State private var weeklyKeepsHistory = false
     @State private var showUnsetConfirmation = false
     /// 新規作成（.new）で「定期予定にする」トグルが ON かどうか
     @State private var createAsRecurring = false
@@ -163,6 +167,12 @@ struct EventCreatorView: View {
         _cycleAnchorDay = State(initialValue: anchor)
         _initialIntervalMonths = State(initialValue: interval)
         _initialAnchorDay = State(initialValue: anchor)
+
+        if let weekdays = event.recurringWeekdays {
+            _isWeeklyCycle = State(initialValue: true)
+            _cycleWeekdays = State(initialValue: weekdays)
+            _weeklyKeepsHistory = State(initialValue: event.weeklyKeepsHistory)
+        }
     }
 
     // MARK: - Make recurring (v0.7): 既存 scheduled 予定を定期化
@@ -217,6 +227,25 @@ struct EventCreatorView: View {
         cycleUnit.months(for: cycleIntervalValue)
     }
 
+    /// 毎週の定期予定として入力中か。
+    /// 「週」を選んだ後に「定期予定にする」を OFF に戻した場合は、単発予定として扱う。
+    private var isWeekly: Bool {
+        isWeeklyCycle && (isRecurringEdit || isNewRecurring || isMakeRecurring)
+    }
+
+    /// 選べる通知タイミング。
+    /// 毎週の予定は次の回がすぐ来るため、1週間以上前の通知は意味を持たない。
+    private var availableTimings: [NotificationTiming] {
+        isWeekly ? [.sameDay, .dayBefore] : NotificationTiming.allCases
+    }
+
+    /// 通知タイミングの過去判定に使う予定日。
+    /// 毎週の予定はくり返し鳴り、どのタイミングも過去にならないので十分先の日付にする。
+    private var timingBaseDate: Date {
+        guard isWeekly else { return scheduledDate }
+        return Calendar.current.date(byAdding: .year, value: 1, to: .now) ?? scheduledDate
+    }
+
     private static func buildRuleStates(from rules: [NotificationRule]?, name: String) -> [NotificationTiming: RuleState] {
         var states: [NotificationTiming: RuleState] = [:]
         for timing in NotificationTiming.allCases {
@@ -248,14 +277,14 @@ struct EventCreatorView: View {
 
     private var hasEnabledRule: Bool {
         ruleStates.contains { timing, state in
-            state.isOn && !isPastTiming(timing, state: state)
+            availableTimings.contains(timing) && state.isOn && !isPastTiming(timing, state: state)
         }
     }
 
     /// すべての通知タイミングが過去（= 通知を1つも設定不可能）。
     /// 過去日の予定を遡入力するときに発生する状態。
     private var noNotificationCanFire: Bool {
-        NotificationTiming.allCases.allSatisfy { timing in
+        availableTimings.allSatisfy { timing in
             let state = ruleStates[timing] ?? RuleState(isOn: false, message: "", customDays: 2)
             return isPastTiming(timing, state: state)
         }
@@ -266,6 +295,7 @@ struct EventCreatorView: View {
         && selectedCategory != nil
         && (hasEnabledRule || noNotificationCanFire)
         && !activeNameDuplicateExists
+        && (!isWeekly || !cycleWeekdays.isEmpty)
     }
 
     /// 同名（予定名＋カテゴリ）のアクティブ予定がすでに他にあるか。
@@ -383,7 +413,7 @@ struct EventCreatorView: View {
             }
 
             Section {
-                ForEach(NotificationTiming.allCases, id: \.self) { timing in
+                ForEach(availableTimings, id: \.self) { timing in
                     timingRow(timing)
                 }
             } header: {
@@ -487,7 +517,7 @@ struct EventCreatorView: View {
                     }
                     .buttonStyle(.plain)
                 } footer: {
-                    Text("次回予定 (\(nextOccurrencePreview.formattedYMD())) は通常の予定として残ります。それ以降の自動作成は停止します。")
+                    Text("次回予定 (\(unsetRemainingDate.formattedYMD())) は通常の予定として残ります。それ以降の自動作成は停止します。")
                         .font(.caption)
                         .foregroundStyle(Palette.inkFaint)
                 }
@@ -513,7 +543,7 @@ struct EventCreatorView: View {
             }
             Button("キャンセル", role: .cancel) {}
         } message: {
-            Text("次回予定 (\(nextOccurrencePreview.formattedYMD())) は通常の予定として残ります。それ以降の自動作成は停止します。")
+            Text("次回予定 (\(unsetRemainingDate.formattedYMD())) は通常の予定として残ります。それ以降の自動作成は停止します。")
         }
         .alert("予定の上限に達しました", isPresented: $showLimitAlert) {
             Button("プレミアムを見る") { showPremiumView = true }
@@ -585,13 +615,16 @@ struct EventCreatorView: View {
         .onChange(of: name) { _, newName in
             syncDefaultNotificationMessages(to: newName)
         }
-        .onChange(of: scheduledDate) { _, newDate in
-            reconcilePastTimings(for: newDate)
+        .onChange(of: scheduledDate) { _, _ in
+            reconcilePastTimings(for: timingBaseDate)
+        }
+        .onChange(of: isWeekly) { _, _ in
+            reconcilePastTimings(for: timingBaseDate)
         }
         .onAppear {
             // 初期表示時にも実行。既定 ON の「1日前/1週間前」が予定日（新規作成の初期値=今日）
             // に対して過去になる場合、うっすら緑のまま残らないよう即座に OFF へ揃える。
-            reconcilePastTimings(for: scheduledDate)
+            reconcilePastTimings(for: timingBaseDate)
         }
         .onChange(of: ruleStates[.custom]?.customMonths) { _, _ in
             updateCustomTimingState()
@@ -878,7 +911,7 @@ struct EventCreatorView: View {
 
     private func isPastTiming(_ timing: NotificationTiming, state: RuleState) -> Bool {
         let daysBefore = timing == .custom ? state.totalDaysBefore : timing.daysBefore(custom: nil)
-        guard let fireDate = Calendar.current.date(byAdding: .day, value: -daysBefore, to: scheduledDate) else { return false }
+        guard let fireDate = Calendar.current.date(byAdding: .day, value: -daysBefore, to: timingBaseDate) else { return false }
         return fireDate < Calendar.current.startOfDay(for: .now)
     }
 
@@ -1008,7 +1041,8 @@ struct EventCreatorView: View {
         }
 
         if ruleStates.contains(where: { timing, state in
-            state.isOn
+            availableTimings.contains(timing)
+                && state.isOn
                 && !isPastTiming(timing, state: state)
                 && state.message.count > CharacterLimit.notificationMessage
         }) {
@@ -1095,7 +1129,12 @@ struct EventCreatorView: View {
                 return
             }
             // 定期予定の発生日は通知時刻を含めて確定する（経過通知・サイクル整合のため）。
-            let effectiveDate = isNewRecurring ? combinedDate(scheduledDate, hour: h, minute: m) : scheduledDate
+            let effectiveDate: Date
+            if isWeekly {
+                effectiveDate = weeklyNextDate
+            } else {
+                effectiveDate = isNewRecurring ? combinedDate(scheduledDate, hour: h, minute: m) : scheduledDate
+            }
             let event = Event(name: trimmed, category: category, scheduledDate: effectiveDate)
             event.memo = memo
             event.urlString = trimmedURL
@@ -1106,8 +1145,7 @@ struct EventCreatorView: View {
             if isNewRecurring {
                 // 最初から定期予定として作成。anchorDay は選んだ次回予定日の「日」から導出。
                 event.status = .recurring
-                event.recurringIntervalMonths = effectiveIntervalMonths
-                event.recurringAnchorDay = Calendar.current.component(.day, from: effectiveDate)
+                applyCycle(to: event, anchorDay: Calendar.current.component(.day, from: effectiveDate))
                 // seriesID 採番（同名・同カテゴリの seriesID 未設定メンバーも取り込み、履歴分裂を防ぐ）。
                 ensureSeriesID(for: event)
             } else if case .copyFrom(let source) = mode {
@@ -1131,8 +1169,7 @@ struct EventCreatorView: View {
             event.amount = amount
             event.notifyHour = h
             event.notifyMinute = m
-            event.recurringIntervalMonths = effectiveIntervalMonths
-            event.recurringAnchorDay = cycleAnchorDay
+            applyCycle(to: event, anchorDay: cycleAnchorDay)
             event.applyEditedImages(imageDatas, isPremium: premiumStore.isUnlocked)
 
             // リネームを同シリーズ全体に反映（過去履歴・次回予定も新しい名前に統一）。
@@ -1144,7 +1181,9 @@ struct EventCreatorView: View {
             }
 
             // anchorDay または intervalMonths が変わったら scheduledDate を再計算
-            if cycleAnchorDay != initialAnchorDay || effectiveIntervalMonths != initialIntervalMonths {
+            if isWeekly {
+                event.scheduledDate = weeklyNextDate
+            } else if cycleAnchorDay != initialAnchorDay || effectiveIntervalMonths != initialIntervalMonths {
                 event.scheduledDate = nextOccurrencePreview
             }
 
@@ -1168,11 +1207,10 @@ struct EventCreatorView: View {
             event.notifyMinute = m
             event.applyEditedImages(imageDatas, isPremium: premiumStore.isUnlocked)
 
-            let effectiveDate = combinedDate(scheduledDate, hour: h, minute: m)
-            event.scheduledDate = effectiveDate          // ユーザーが選んだ次回予定日
+            let effectiveDate = isWeekly ? weeklyNextDate : combinedDate(scheduledDate, hour: h, minute: m)
+            event.scheduledDate = effectiveDate          // ユーザーが選んだ次回予定日（毎週は選んだ曜日から算出）
             event.status = .recurring
-            event.recurringIntervalMonths = effectiveIntervalMonths
-            event.recurringAnchorDay = Calendar.current.component(.day, from: effectiveDate)
+            applyCycle(to: event, anchorDay: Calendar.current.component(.day, from: effectiveDate))
 
             if let existing = event.notificationRules {
                 for rule in existing { modelContext.delete(rule) }
@@ -1192,11 +1230,143 @@ struct EventCreatorView: View {
     /// 周期セクション（recurringEdit モード時に表示）
     private var cycleSection: some View {
         Section {
-            // 間隔（○ヶ月／年ごと）
-            HStack(spacing: 8) {
-                Text("間隔")
-                    .foregroundStyle(Palette.ink)
-                Spacer()
+            intervalRow
+
+            if isWeekly {
+                weeklyRows
+            } else {
+                // 繰り返す日（毎回その月の何日に発生するか）
+                HStack(spacing: 8) {
+                    Text("繰り返す日")
+                        .foregroundStyle(Palette.ink)
+                    Spacer()
+                    Menu {
+                        Picker("", selection: $cycleAnchorDay) {
+                            ForEach(1...31, id: \.self) { day in
+                                Text("\(day)").tag(day)
+                            }
+                        }
+                    } label: {
+                        cyclePickerLabel(text: "\(cycleAnchorDay)")
+                    }
+                    Text("日")
+                        .foregroundStyle(Palette.ink)
+                }
+                .padding(.vertical, 4)
+
+                cycleSummaryRow("次回: \(nextOccurrencePreview.formattedYMD())")
+
+                // 周期だけ変更して次回予定が動かないケースだけ、適用タイミングを補足する。
+                // （「日」も変えた場合は次回自体が再計算されるため表示しない）
+                if showsCycleAppliesAfterNextNote {
+                    Text("新しい周期は次回予定（\(nextOccurrencePreview.formattedYMD())）の後から適用されます。")
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkFaint)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } header: {
+            requiredHeader("周期")
+        } footer: {
+            Text(isWeekly
+                 ? Self.weeklyFooterText
+                 : "月末日を超える日（例: 毎月31日）は、その月の月末日に自動調整されます")
+                .font(.caption)
+                .foregroundStyle(Palette.inkFaint)
+        }
+    }
+
+    /// 新規定期作成（.new + トグルON）/ 既存予定の定期化（.makeRecurring）用の入力。
+    /// 月・年単位は「次回の予定日」をフルで選び、その日の「日」を anchorDay として周期を回す。
+    /// 毎週は曜日だけを選び、次回の予定日は曜日から決まるためカレンダーを出さない。
+    /// （間隔によって下の入力が変わるので、編集画面と同じく間隔を先に置く）
+    private var recurringDateAndCycleSection: some View {
+        Group {
+            Section {
+                intervalRow
+                if isWeekly {
+                    weeklyRows
+                }
+            } header: {
+                requiredHeader("周期")
+            } footer: {
+                if isWeekly {
+                    Text(Self.weeklyFooterText)
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkFaint)
+                }
+            }
+
+            if !isWeekly {
+                Section {
+                    DatePicker("次回の予定日", selection: $scheduledDate, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .environment(\.locale, Locale(identifier: "ja_JP"))
+
+                    cycleSummaryRow("\(scheduledDate.formattedYMD()) を起点に、\(CycleUnit.intervalLabel(months: effectiveIntervalMonths))ごとに繰り返します")
+                } header: {
+                    requiredHeader("次回の予定日")
+                } footer: {
+                    Text("繰り返す日は次回の予定日と同じ\(Calendar.current.component(.day, from: scheduledDate))日です。月末日を超える日は、その月の月末日に自動調整されます。")
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkFaint)
+                }
+            }
+        }
+    }
+
+    // MARK: - 周期の入力部品
+
+    /// 間隔メニューの単位。
+    /// 「週」は月数に換算できない（曜日固定で繰り返す）ため、月数で扱う CycleUnit とは分ける。
+    private enum CycleChoice: String, CaseIterable, Identifiable {
+        case week, month, year
+
+        var id: String { rawValue }
+
+        var label: String {
+            switch self {
+            case .week:  "週"
+            case .month: CycleUnit.month.label
+            case .year:  CycleUnit.year.label
+            }
+        }
+    }
+
+    private var cycleChoice: Binding<CycleChoice> {
+        Binding(
+            get: {
+                if isWeeklyCycle { return .week }
+                return cycleUnit == .year ? .year : .month
+            },
+            set: { choice in
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    switch choice {
+                    case .week:
+                        isWeeklyCycle = true
+                        // 何も選ばれていない状態から始めず、予定日の曜日を初期値にする
+                        if cycleWeekdays.isEmpty {
+                            cycleWeekdays = WeekdaySet(weekday: Calendar.current.component(.weekday, from: scheduledDate))
+                        }
+                    case .month:
+                        isWeeklyCycle = false
+                        cycleUnit = .month
+                    case .year:
+                        isWeeklyCycle = false
+                        cycleUnit = .year
+                    }
+                }
+            }
+        )
+    }
+
+    /// 間隔（○ヶ月／年ごと、または週ごと）
+    private var intervalRow: some View {
+        HStack(spacing: 8) {
+            Text("間隔")
+                .foregroundStyle(Palette.ink)
+            Spacer()
+            if !isWeekly {
                 Menu {
                     Picker("", selection: $cycleIntervalValue) {
                         ForEach(1...12, id: \.self) { value in
@@ -1204,150 +1374,123 @@ struct EventCreatorView: View {
                         }
                     }
                 } label: {
-                    cyclePickerLabel(value: cycleIntervalValue)
+                    cyclePickerLabel(text: "\(cycleIntervalValue)")
                 }
+            }
 
-                Menu {
-                    Picker("", selection: $cycleUnit) {
-                        ForEach(CycleUnit.allCases) { unit in
-                            Text(unit.label).tag(unit)
-                        }
+            Menu {
+                Picker("", selection: cycleChoice) {
+                    ForEach(CycleChoice.allCases) { choice in
+                        Text(choice.label).tag(choice)
                     }
-                } label: {
-                    cycleUnitLabel(unit: cycleUnit)
                 }
-                Text("ごと")
-                    .foregroundStyle(Palette.ink)
+            } label: {
+                cyclePickerLabel(text: cycleChoice.wrappedValue.label)
             }
-            .padding(.vertical, 4)
-
-            // 繰り返す日（毎回その月の何日に発生するか）
-            HStack(spacing: 8) {
-                Text("繰り返す日")
-                    .foregroundStyle(Palette.ink)
-                Spacer()
-                Menu {
-                    Picker("", selection: $cycleAnchorDay) {
-                        ForEach(1...31, id: \.self) { day in
-                            Text("\(day)").tag(day)
-                        }
-                    }
-                } label: {
-                    cyclePickerLabel(value: cycleAnchorDay)
-                }
-                Text("日")
-                    .foregroundStyle(Palette.ink)
-            }
-            .padding(.vertical, 4)
-
-            HStack {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Palette.inkSoft)
-                Text("次回: \(nextOccurrencePreview.formattedYMD())")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Palette.inkSoft)
-            }
-            .padding(.vertical, 4)
-
-            // 周期だけ変更して次回予定が動かないケースだけ、適用タイミングを補足する。
-            // （「日」も変えた場合は次回自体が再計算されるため表示しない）
-            if showsCycleAppliesAfterNextNote {
-                Text("新しい周期は次回予定（\(nextOccurrencePreview.formattedYMD())）の後から適用されます。")
-                    .font(.caption)
-                    .foregroundStyle(Palette.inkFaint)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        } header: {
-            requiredHeader("周期")
-        } footer: {
-            Text("月末日を超える日（例: 毎月31日）は、その月の月末日に自動調整されます")
-                .font(.caption)
-                .foregroundStyle(Palette.inkFaint)
-        }
-    }
-
-    /// 新規定期作成（.new + トグルON）/ 既存予定の定期化（.makeRecurring）用の入力。
-    /// 「次回の予定日」をフルで選び、その日の「日」を anchorDay として周期を回す。
-    private var recurringDateAndCycleSection: some View {
-        Group {
-            Section {
-                DatePicker("次回の予定日", selection: $scheduledDate, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .environment(\.locale, Locale(identifier: "ja_JP"))
-            } header: {
-                requiredHeader("次回の予定日")
-            }
-
-            Section {
-                HStack(spacing: 8) {
-                    Text("間隔")
-                        .foregroundStyle(Palette.ink)
-                    Spacer()
-                    Menu {
-                        Picker("", selection: $cycleIntervalValue) {
-                            ForEach(1...12, id: \.self) { value in
-                                Text("\(value)").tag(value)
-                            }
-                        }
-                    } label: {
-                        cyclePickerLabel(value: cycleIntervalValue)
-                    }
-
-                    Menu {
-                        Picker("", selection: $cycleUnit) {
-                            ForEach(CycleUnit.allCases) { unit in
-                                Text(unit.label).tag(unit)
-                            }
-                        }
-                    } label: {
-                        cycleUnitLabel(unit: cycleUnit)
-                    }
-                    Text("ごと")
-                        .foregroundStyle(Palette.ink)
-                }
-                .padding(.vertical, 4)
-
-                HStack {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Palette.inkSoft)
-                    Text("\(scheduledDate.formattedYMD()) を起点に、\(CycleUnit.intervalLabel(months: effectiveIntervalMonths))ごとに繰り返します")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Palette.inkSoft)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.vertical, 4)
-            } header: {
-                requiredHeader("周期")
-            } footer: {
-                Text("繰り返す日は次回の予定日と同じ\(Calendar.current.component(.day, from: scheduledDate))日です。月末日を超える日は、その月の月末日に自動調整されます。")
-                    .font(.caption)
-                    .foregroundStyle(Palette.inkFaint)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func cyclePickerLabel(value: Int) -> some View {
-        HStack(spacing: 4) {
-            Text("\(value)")
-                .font(.system(size: 15, weight: .semibold))
+            Text("ごと")
                 .foregroundStyle(Palette.ink)
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Palette.inkSoft)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Palette.ink.opacity(0.06))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(.vertical, 4)
     }
 
+    private static let weeklyFooterText = "曜日は複数選べます。「履歴に残す」を ON にすると、過ぎた回が自動で履歴に残ります。"
+
+    /// 毎週の予定の入力（曜日・次回・履歴）
     @ViewBuilder
-    private func cycleUnitLabel(unit: CycleUnit) -> some View {
+    private var weeklyRows: some View {
+        weekdayButtons
+
+        cycleSummaryRow(
+            cycleWeekdays.isEmpty
+                ? "曜日を1つ以上選んでください"
+                : "\(cycleWeekdays.label) · 次回: \(weeklyNextDate.formattedYMD())"
+        )
+
+        Toggle("履歴に残す", isOn: $weeklyKeepsHistory)
+            .tint(Palette.ink)
+    }
+
+    /// 曜日の複数選択（見た目はカテゴリのチップに揃える）
+    private var weekdayButtons: some View {
+        HStack(spacing: 0) {
+            ForEach(WeekdaySet.displayOrder, id: \.self) { weekday in
+                let isSelected = cycleWeekdays.contains(weekday: weekday)
+                Button {
+                    cycleWeekdays.toggle(weekday: weekday)
+                } label: {
+                    Text(WeekdaySet.shortName(forWeekday: weekday))
+                        .font(.system(size: 14, weight: .medium))
+                        .frame(width: 36, height: 36)
+                        .foregroundStyle(isSelected ? .white : Palette.ink)
+                        .background(isSelected ? Palette.ink : Palette.surface)
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(isSelected ? Color.clear : Palette.lineStrong, lineWidth: 1))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(WeekdaySet.shortName(forWeekday: weekday))曜日")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        // 区切り線が最初のボタンの文字に揃って右にずれるため、行の左端に合わせる
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+    }
+
+    private func cycleSummaryRow(_ text: String) -> some View {
+        HStack {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 11))
+                .foregroundStyle(Palette.inkSoft)
+            Text(text)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Palette.inkSoft)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 4)
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+    }
+
+    /// 選んだ曜日から決まる次回の日付。
+    /// 新規作成では、今日の通知時刻を過ぎていれば次の曜日にする。
+    private var weeklyNextDate: Date {
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: notifyTime)
+        let isNew: Bool = {
+            if case .new = mode { return true }
+            return false
+        }()
+        return cycleWeekdays.nextDate(
+            keeping: isNew ? nil : scheduledDate,
+            now: .now,
+            hour: comps.hour ?? 9,
+            minute: comps.minute ?? 0
+        ) ?? scheduledDate
+    }
+
+    /// 入力中の周期を event に反映する。週と月・年は排他なので、使わない側は必ず消す。
+    private func applyCycle(to event: Event, anchorDay: Int) {
+        if isWeekly {
+            event.recurringWeekdays = cycleWeekdays
+            event.weeklyKeepsHistory = weeklyKeepsHistory
+            event.recurringIntervalMonths = nil
+            event.recurringAnchorDay = nil
+        } else {
+            event.recurringWeekdays = nil
+            event.weeklyKeepsHistory = false
+            event.recurringIntervalMonths = effectiveIntervalMonths
+            event.recurringAnchorDay = anchorDay
+        }
+    }
+
+    /// 「定期を解除」したときに単発として残る日付。
+    /// 毎週では入力中の曜日ではなく、保存済みの次回予定がそのまま残る。
+    private var unsetRemainingDate: Date {
+        isWeekly ? scheduledDate : nextOccurrencePreview
+    }
+
+    private func cyclePickerLabel(text: String) -> some View {
         HStack(spacing: 4) {
-            Text(unit.label)
+            Text(text)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Palette.ink)
             Image(systemName: "chevron.up.chevron.down")
@@ -1439,6 +1582,8 @@ struct EventCreatorView: View {
         event.status = .scheduled
         event.recurringIntervalMonths = nil
         event.recurringAnchorDay = nil
+        event.recurringWeekdays = nil
+        event.weeklyKeepsHistory = false
         event.recurringSourceID = nil
         // scheduledDate はそのまま（次回予定として通常予定で残す）
 
@@ -1461,7 +1606,7 @@ struct EventCreatorView: View {
     }
 
     private func insertRules(for event: Event) {
-        for timing in NotificationTiming.allCases {
+        for timing in availableTimings {
             guard let state = ruleStates[timing], state.isOn else { continue }
             // 予定日に対して過去の通知タイミングは保存しない
             if isPastTiming(timing, state: state) { continue }

@@ -70,6 +70,14 @@ struct SeriesDetailView: View {
         return (Double(days) / intervals) / 30.44
     }
 
+    /// 平均間隔の表示。1ヶ月未満（毎週の予定など）は「0.2 ヶ月」だと読み取れないため日数にする。
+    private func averageIntervalText(months: Double) -> String {
+        if months < 1 {
+            return "\(Int((months * 30.44).rounded())) 日"
+        }
+        return String(format: "%.1f ヶ月", months)
+    }
+
     private var eventsWithAmount: [Event] {
         completedEvents.filter { $0.amount != nil && $0.amount! > 0 }
     }
@@ -198,7 +206,7 @@ struct SeriesDetailView: View {
             statCell(value: "\(completedCount)", label: "累計回数")
 
             if let avg = averageIntervalMonths {
-                statCell(value: String(format: "%.1f ヶ月", avg), label: "平均間隔")
+                statCell(value: averageIntervalText(months: avg), label: "平均間隔")
             } else {
                 statCell(value: "—", label: "平均間隔")
             }

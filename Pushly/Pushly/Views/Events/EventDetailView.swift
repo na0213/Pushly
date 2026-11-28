@@ -284,7 +284,7 @@ struct EventDetailView: View {
 
     /// 定期関連の予定か（status が .recurring もしくは過去に定期由来の completed）
     private var isRecurringRelated: Bool {
-        isRecurring || (isCompleted && event.recurringIntervalMonths != nil)
+        isRecurring || (isCompleted && (event.recurringIntervalMonths != nil || event.recurringWeekdays != nil))
     }
 
     private var countdownLabel: String {
@@ -734,6 +734,7 @@ struct EventDetailView: View {
     /// 定期予定の周期・発生日を表示する閲覧用カード（.recurring の時のみ表示）
     private var recurringInfoCard: some View {
         let cycleText: String = {
+            if let weekdays = event.recurringWeekdays { return weekdays.label }
             guard let months = event.recurringIntervalMonths,
                   let day = event.recurringAnchorDay else { return "—" }
             return "\(CycleUnit.intervalLabel(months: months))ごと · 毎月\(day)日"

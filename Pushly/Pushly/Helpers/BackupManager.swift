@@ -59,6 +59,9 @@ enum BackupManager {
         var recurringIntervalMonths: Int?
         var recurringAnchorDay: Int?
         var recurringSourceID: UUID?
+        // 以前のバージョンで書き出したファイルには無い項目なので Optional にする
+        var recurringWeekdaysRaw: Int?
+        var weeklyKeepsHistory: Bool?
         var seriesID: UUID?
         var elapsedNotificationFireDate: Date?
         var imageData: Data?
@@ -147,6 +150,8 @@ enum BackupManager {
                     recurringIntervalMonths: event.recurringIntervalMonths,
                     recurringAnchorDay: event.recurringAnchorDay,
                     recurringSourceID: event.recurringSourceID,
+                    recurringWeekdaysRaw: event.recurringWeekdaysRaw,
+                    weeklyKeepsHistory: event.weeklyKeepsHistory,
                     seriesID: event.seriesID,
                     elapsedNotificationFireDate: event.elapsedNotificationFireDate,
                     imageData: image1.data,
@@ -237,6 +242,8 @@ enum BackupManager {
             event.recurringIntervalMonths = record.recurringIntervalMonths
             event.recurringAnchorDay = record.recurringAnchorDay
             event.recurringSourceID = record.recurringSourceID
+            event.recurringWeekdaysRaw = record.recurringWeekdaysRaw
+            event.weeklyKeepsHistory = record.weeklyKeepsHistory ?? false
             event.seriesID = record.seriesID
             event.elapsedNotificationFireDate = record.elapsedNotificationFireDate
             event.imageData = record.imageData ?? record.imageDataPath.flatMap { imageFiles[$0] }

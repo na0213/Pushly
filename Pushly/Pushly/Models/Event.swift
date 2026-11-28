@@ -31,6 +31,13 @@ final class Event {
     /// この .scheduled 予定を生成した .recurring の Event ID（重複作成防止）
     var recurringSourceID: UUID?
 
+    // MARK: - 毎週の定期予定
+    /// 毎週くり返す曜日（`WeekdaySet.rawValue`）。nil なら月・年単位の定期予定。
+    /// 設定時は recurringIntervalMonths / recurringAnchorDay を nil にして使い分ける。
+    var recurringWeekdaysRaw: Int?
+    /// 毎週の予定で、過ぎた回を履歴に残すか
+    var weeklyKeepsHistory: Bool = false
+
     /// 定期シリーズの安定した同一性。
     /// 同じシリーズ（過去の完了・現在の定期・次回予定）が全サイクルで共有する。
     /// これにより予定名を変更しても履歴が分裂しない。
@@ -93,6 +100,22 @@ final class Event {
     var status: EventStatus {
         get { EventStatus(rawValue: statusRaw) ?? .scheduled }
         set { statusRaw = newValue.rawValue }
+    }
+
+    /// 毎週くり返す曜日。1つも選ばれていなければ nil（＝毎週の予定ではない）。
+    var recurringWeekdays: WeekdaySet? {
+        get {
+            guard let raw = recurringWeekdaysRaw else { return nil }
+            let set = WeekdaySet(rawValue: raw)
+            return set.isEmpty ? nil : set
+        }
+        set {
+            if let newValue, !newValue.isEmpty {
+                recurringWeekdaysRaw = newValue.rawValue
+            } else {
+                recurringWeekdaysRaw = nil
+            }
+        }
     }
 
     init(name: String, category: Category?, scheduledDate: Date) {

@@ -116,6 +116,7 @@ struct RecurringCardView: View {
     }
 
     private var cycleText: String {
+        if let weekdays = event.recurringWeekdays { return weekdays.label }
         guard let months = event.recurringIntervalMonths,
               let day = event.recurringAnchorDay else { return "—" }
         return "\(CycleUnit.intervalLabel(months: months))ごと · \(day)日"

@@ -13,6 +13,7 @@ import UserNotifications
 /// 全予定から通知候補を再計算し、「発火日が近い順に最大 `maxScheduled` 件」だけを
 /// iOS に**全置換**で登録し直す（reconcile 方式）。
 /// 定期予定は `recurringLookaheadCycles` サイクル先まで先行登録してランウェイを確保する。
+/// 毎週の予定は曜日固定のくり返し通知で登録する（登録経路はこの `rebuild` に一本化したまま）。
 @MainActor
 enum NotificationPlanner {
     /// iOS の保留通知上限は 64。経過通知などの余地を残して 60 を上限とする。
@@ -37,6 +38,8 @@ enum NotificationPlanner {
         let title: String
         let body: String
         let userInfo: [String: String]
+        /// 曜日固定でくり返す通知の発火条件。nil なら `fireAt` に1回だけ鳴る。
+        var repeating: DateComponents?
     }
 
     // MARK: - Public
@@ -65,7 +68,7 @@ enum NotificationPlanner {
         var candidates: [PlannedNotification] = []
 
         candidates.append(contentsOf: scheduledCandidates(context: context, now: now))
-        candidates.append(contentsOf: recurringCandidates(context: context))
+        candidates.append(contentsOf: recurringCandidates(context: context, now: now))
         candidates.append(contentsOf: elapsedCandidates(context: context, now: now))
 
         let chosen = candidates
@@ -82,11 +85,16 @@ enum NotificationPlanner {
             content.sound = .default
             content.userInfo = plan.userInfo
 
-            let comps = Calendar.current.dateComponents(
-                [.year, .month, .day, .hour, .minute],
-                from: plan.fireAt
-            )
-            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            let trigger: UNCalendarNotificationTrigger
+            if let repeating = plan.repeating {
+                trigger = UNCalendarNotificationTrigger(dateMatching: repeating, repeats: true)
+            } else {
+                let comps = Calendar.current.dateComponents(
+                    [.year, .month, .day, .hour, .minute],
+                    from: plan.fireAt
+                )
+                trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            }
             let request = UNNotificationRequest(identifier: plan.id, content: content, trigger: trigger)
             try? await center.add(request)
         }
@@ -113,7 +121,8 @@ enum NotificationPlanner {
     }
 
     /// 定期予定（.recurring）の通知候補。現在サイクルから先読みサイクルまで投影する。
-    private static func recurringCandidates(context: ModelContext) -> [PlannedNotification] {
+    /// 毎週の予定だけは、先読みせず曜日固定のくり返しで登録する。
+    private static func recurringCandidates(context: ModelContext, now: Date) -> [PlannedNotification] {
         let descriptor = FetchDescriptor<Event>(
             predicate: #Predicate { $0.statusRaw == "recurring" }
         )
@@ -121,6 +130,11 @@ enum NotificationPlanner {
 
         var result: [PlannedNotification] = []
         for event in events {
+            if let weekdays = event.recurringWeekdays {
+                result.append(contentsOf: weeklyCandidates(for: event, weekdays: weekdays, now: now))
+                continue
+            }
+
             guard let interval = event.recurringIntervalMonths,
                   let anchorDay = event.recurringAnchorDay else {
                 // 周期情報が無ければ現在サイクルのみ
@@ -138,6 +152,39 @@ enum NotificationPlanner {
                     hour: event.notifyHour,
                     minute: event.notifyMinute
                 )
+            }
+        }
+        return result
+    }
+
+    /// 毎週の予定の通知候補。
+    ///
+    /// iOS の曜日くり返し（`repeats: true`）で登録するため、アプリを開かなくても鳴り続け、
+    /// 1曜日につき1枠しか使わない。`fireAt` には次に鳴る日時を入れ、
+    /// 他の予定と同じ「発火日が近い順」の枠取りに参加させる。
+    private static func weeklyCandidates(for event: Event, weekdays: WeekdaySet, now: Date) -> [PlannedNotification] {
+        let enabledRules = (event.notificationRules ?? []).filter(\.isEnabled)
+
+        var result: [PlannedNotification] = []
+        for rule in enabledRules {
+            let slots = weekdays.repeatingComponents(
+                daysBefore: rule.timing.daysBefore(custom: rule.customDaysBefore),
+                hour: event.notifyHour,
+                minute: event.notifyMinute
+            )
+            for slot in slots {
+                guard let fireAt = Calendar.current.nextDate(after: now, matching: slot, matchingPolicy: .nextTime) else {
+                    continue
+                }
+                let slotName = slot.weekday.map(String.init) ?? "daily"
+                result.append(PlannedNotification(
+                    id: "event-\(event.id)-weekly-\(slotName)-rule-\(rule.id)",
+                    fireAt: fireAt,
+                    title: "Pushly",
+                    body: rule.message.isEmpty ? event.name : rule.message,
+                    userInfo: ["eventID": event.id.uuidString, "notificationType": "event"],
+                    repeating: slot
+                ))
             }
         }
         return result
