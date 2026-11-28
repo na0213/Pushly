@@ -421,6 +421,15 @@ struct SettingsView: View {
                 .padding(.leading, 4)
 
             VStack(spacing: 0) {
+                NavigationLink {
+                    HelpView()
+                } label: {
+                    settingsRowContent(icon: "questionmark.circle", title: "困ったときは", opensExternally: false)
+                }
+                .buttonStyle(.plain)
+
+                Divider().padding(.leading, 48)
+
                 Link(destination: URL(string: "https://forms.gle/XTbUb7naELHbpYJ87")!) {
                     settingsRowContent(icon: "envelope", title: "お問い合わせ")
                 }
@@ -598,7 +607,8 @@ struct SettingsView: View {
         .contentShape(Rectangle())
     }
 
-    private func settingsRowContent(icon: String, title: String) -> some View {
+    /// カード内行（タイトル + 矢印）。`opensExternally` は Safari などアプリの外を開く行。
+    private func settingsRowContent(icon: String, title: String, opensExternally: Bool = true) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 16))
@@ -611,12 +621,13 @@ struct SettingsView: View {
 
             Spacer()
 
-            Image(systemName: "arrow.up.right")
-                .font(.system(size: 11))
+            Image(systemName: opensExternally ? "arrow.up.right" : "chevron.right")
+                .font(opensExternally ? .system(size: 11) : .system(size: 12, weight: .semibold))
                 .foregroundStyle(Palette.inkFaint)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
+        .contentShape(Rectangle())
     }
 
     private var appVersion: String {
