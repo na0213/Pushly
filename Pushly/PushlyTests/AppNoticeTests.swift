@@ -109,6 +109,8 @@ struct AppNoticeTests {
         for notice in AppNotices.all {
             #expect(!notice.title.isEmpty)
             #expect(!notice.items.isEmpty)
+            // 一言は無くてもよいが、入れるなら空にしない
+            #expect(notice.lead.map { !$0.isEmpty } ?? true)
         }
     }
 }

@@ -31,6 +31,24 @@ struct AppNoticeItemsView: View {
     }
 }
 
+/// タイトルの下に添える一言（お礼など）。シートと一覧で共通。
+struct AppNoticeLeadView: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 13))
+            .lineSpacing(3)
+            .foregroundStyle(Palette.inkSoft)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(Palette.ink.opacity(0.04))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
 /// アップデート後に1回だけ出すお知らせ。
 struct AppNoticeSheet: View {
     let notice: AppNotice
@@ -47,6 +65,10 @@ struct AppNoticeSheet: View {
                         .font(.system(size: 22, weight: .bold, design: .rounded))
                         .foregroundStyle(Palette.ink)
                         .accessibilityAddTraits(.isHeader)
+                }
+
+                if let lead = notice.lead {
+                    AppNoticeLeadView(text: lead)
                 }
 
                 AppNoticeItemsView(items: notice.items)
@@ -95,6 +117,9 @@ struct AppNoticeListView: View {
                                     .font(.system(size: 17, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
                                     .accessibilityAddTraits(.isHeader)
+                            }
+                            if let lead = notice.lead {
+                                AppNoticeLeadView(text: lead)
                             }
                             AppNoticeItemsView(items: notice.items)
                         }

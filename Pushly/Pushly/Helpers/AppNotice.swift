@@ -13,6 +13,8 @@ struct AppNotice: Identifiable, Hashable {
     /// このお知らせを出し始めるアプリのバージョン（CFBundleShortVersionString）
     let version: String
     let title: String
+    /// タイトルの下に添える一言（お礼など）。無ければ出さない。
+    var lead: String? = nil
     let items: [AppNoticeItem]
 
     var id: String { version }
@@ -28,6 +30,7 @@ enum AppNotices {
         AppNotice(
             version: "1.3",
             title: "Pushly が新しくなりました",
+            lead: "いつも Pushly をお使いいただき、ありがとうございます。いただいたご要望をもとに、新しい機能を加えました。",
             items: [
                 AppNoticeItem(
                     icon: "arrow.triangle.2.circlepath",
