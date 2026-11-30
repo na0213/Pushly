@@ -496,42 +496,58 @@ struct EventDetailView: View {
 
     // MARK: - Image Card
 
+    /// 毎週の予定の履歴で、代わりに画像を見せる元の毎週の予定（履歴には画像をコピーしないため）
+    private var weeklyImageSource: Event? {
+        WeeklyHistoryImages.source(for: event, among: recurringEvents)
+    }
+
     @ViewBuilder
     private var imageCard: some View {
-        let images = event.allImages.compactMap { UIImage(data: $0) }
+        let isBorrowed = weeklyImageSource != nil
+        let images = (weeklyImageSource ?? event).allImages.compactMap { UIImage(data: $0) }
         if !images.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(Array(images.enumerated()), id: \.offset) { index, uiImage in
-                        ZStack(alignment: .topTrailing) {
-                            Button {
-                                fullScreenIndex = index
-                                showImageFullScreen = true
-                            } label: {
-                                Image(uiImage: uiImage)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 160, height: 160)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
-                            }
-                            .buttonStyle(.plain)
-
-                            // 履歴詳細でのみ画像削除ボタンを表示
-                            if isCompleted {
+            VStack(alignment: .leading, spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(Array(images.enumerated()), id: \.offset) { index, uiImage in
+                            ZStack(alignment: .topTrailing) {
                                 Button {
-                                    imageToDeleteIndex = index
+                                    fullScreenIndex = index
+                                    showImageFullScreen = true
                                 } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .font(.system(size: 22))
-                                        .symbolRenderingMode(.palette)
-                                        .foregroundStyle(.white, .black.opacity(0.6))
-                                        .padding(6)
+                                    Image(uiImage: uiImage)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(width: 160, height: 160)
+                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                        .shadow(color: Palette.ink.opacity(0.06), radius: 12, x: 0, y: 4)
                                 }
                                 .buttonStyle(.plain)
+
+                                // 履歴詳細でのみ画像削除ボタンを表示。
+                                // 毎週の予定から借りて見せている画像は、消すと元の予定の画像まで消えるため出さない
+                                if isCompleted && !isBorrowed {
+                                    Button {
+                                        imageToDeleteIndex = index
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.system(size: 22))
+                                            .symbolRenderingMode(.palette)
+                                            .foregroundStyle(.white, .black.opacity(0.6))
+                                            .padding(6)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
                         }
                     }
+                }
+
+                if isBorrowed {
+                    Text("毎週の予定に付けている画像です")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.inkFaint)
+                        .padding(.leading, 4)
                 }
             }
             .fullScreenCover(isPresented: $showImageFullScreen) {
